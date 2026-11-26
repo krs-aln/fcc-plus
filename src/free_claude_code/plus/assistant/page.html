@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Assistant d'installation FCC+</title>
+<style>
+:root{--bleu:#1D5FD1;--bleu-fonce:#174BA6;--bleu-pale:#E8EFFC;--vert:#1A7F37;--rouge:#B3261E;--texte:#1C1C1A;--texte2:#3D3D3A;--gris:#5F5E5A;--bord:#E4E2DC;--bord2:#C9C7C0;--fond-lat:#F9F8F5;--fond-boite:#FBFAF8;--orange-txt:#8A3B00;--orange-fond:#FDEBD8}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;color:var(--texte);background:#EEEDE8;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+a{color:var(--bleu)}a:hover{color:var(--bleu-fonce)}
+button{font-family:inherit}
+button:disabled{cursor:not-allowed}
+input:focus,button:focus-visible,a:focus-visible{outline:2px solid var(--bleu);outline-offset:1px}
+.fenetre{width:100%;max-width:1120px;min-height:720px;background:#fff;border:1px solid #DCDAD4;border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+.titre{height:44px;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:#F4F3EF;border-bottom:1px solid var(--bord);font-size:13px;font-weight:600;color:var(--texte2)}
+.corps{flex-grow:1;display:flex;min-height:0}
+nav{width:300px;flex-shrink:0;background:var(--fond-lat);border-right:1px solid var(--bord);padding:24px 16px;display:flex;flex-direction:column;gap:16px}
+.prog{display:flex;flex-direction:column;gap:8px;padding:0 8px}
+.prog-haut{display:flex;justify-content:space-between;font-size:13px}.prog-haut span+span{color:var(--gris)}
+.barre{height:6px;border-radius:3px;background:var(--bord);overflow:hidden}.barre div{height:6px;background:var(--bleu);border-radius:3px;transition:width .3s}
+ol.etapes{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+ol.etapes button{all:unset;box-sizing:border-box;width:100%;display:flex;gap:12px;align-items:center;padding:10px 8px;border-radius:8px;cursor:pointer}
+ol.etapes button[aria-current="step"]{background:var(--bleu-pale)}
+ol.etapes button:disabled{cursor:default}
+.pastille{width:24px;height:24px;flex-shrink:0;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700}
+.p-fait{background:var(--vert);color:#fff}.p-passe{background:#8C8A84;color:#fff}
+.p-cours{border:2px solid var(--bleu);color:var(--bleu);background:#fff}
+.p-afaire{border:1.5px solid #B9B7B0;color:var(--gris);font-weight:600}
+.libelle{display:flex;flex-direction:column;gap:2px}.libelle b{font-size:14px;font-weight:400;color:var(--texte2)}
+button[aria-current="step"] .libelle b{font-weight:600;color:var(--texte)}
+.libelle small{font-size:12px;color:var(--gris)}
+main{flex-grow:1;display:flex;flex-direction:column;min-width:0}
+.contenu{flex-grow:1;padding:40px 56px 24px;display:flex;flex-direction:column;gap:24px;overflow:auto}
+.entete{display:flex;flex-direction:column;gap:8px}
+.etiq{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--gris)}
+.badge{font-size:12px;font-weight:600;border-radius:999px;padding:2px 10px;color:var(--orange-txt);background:var(--orange-fond)}
+.badge.reco{color:#174BA6;background:var(--bleu-pale)}.badge.facu{color:var(--texte2);background:#EFEDE8}
+h1{margin:0;font-size:28px;font-weight:700;letter-spacing:-.01em}
+.intro{margin:0;font-size:15px;line-height:1.55;color:var(--texte2);max-width:640px}
+.boite{border:1px solid var(--bord);border-radius:10px;padding:20px 24px;background:var(--fond-boite);display:flex;flex-direction:column;gap:12px;max-width:660px}
+.boite h2{margin:0;font-size:15px;font-weight:600}
+.boite ol,.boite p{margin:0;font-size:14px;line-height:1.7;color:var(--texte2)}.boite ol{padding-left:20px}
+code{font-size:13px;background:#EFEDE8;border-radius:4px;padding:1px 6px}
+.lien-ext{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:600;text-decoration:none;border:1px solid var(--bord2);border-radius:8px;padding:10px 16px;min-height:44px;color:var(--texte);background:#fff;width:fit-content}
+.champ{display:flex;flex-direction:column;gap:8px;max-width:660px}
+.champ label{font-size:14px;font-weight:600}
+.ligne{display:flex;gap:12px;flex-wrap:wrap}
+input[type=password],input[type=text]{flex-grow:1;min-width:220px;height:44px;border:1px solid var(--bord2);border-radius:8px;padding:0 14px;font-size:15px;font-family:inherit}
+.btn{height:44px;padding:0 20px;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;border:1px solid var(--bleu);background:#fff;color:var(--bleu)}
+.btn.plein{background:var(--bleu);color:#fff;border:none}
+.btn.neutre{border-color:var(--bord2);color:var(--texte);font-weight:500}
+.btn:disabled{background:var(--bord);color:#6B6A66;border-color:var(--bord)}
+.statut{margin:0;font-size:14px;line-height:1.5}.statut.ok{color:var(--vert);font-weight:600}.statut.ko{color:var(--rouge)}.statut.info{color:var(--texte2)}
+ul.verifs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px;max-width:660px}
+ul.verifs li{display:flex;gap:12px;align-items:center;font-size:14px;min-height:44px;border-bottom:1px solid #F0EEE9}
+ul.verifs .sym{width:20px;font-weight:700;text-align:center}
+ul.verifs .sym.ok{color:var(--vert)}ul.verifs .sym.ko{color:var(--rouge)}ul.verifs .sym.opt{color:#8C8A84}
+ul.verifs .nom{font-weight:600;min-width:150px}
+ul.verifs .det{color:var(--gris);flex-grow:1}
+.choix{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;max-width:700px}
+.carte{border:1.5px solid var(--bord);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:6px;cursor:pointer;background:#fff}
+.carte:has(input:checked){border-color:var(--bleu);background:#F6F9FF}
+.carte input{margin:0 0 4px}
+.carte b{font-size:15px}.carte span{font-size:13px;color:var(--gris);line-height:1.45}
+.alerte{border-radius:10px;padding:12px 16px;font-size:14px;line-height:1.5;max-width:660px}
+.alerte.jaune{background:#FFF6DB;color:#6B4E00}.alerte.bleue{background:var(--bleu-pale);color:#123E8A}
+.pied{flex-shrink:0;border-top:1px solid var(--bord);padding:16px 56px;display:flex;align-items:center;gap:16px;background:#fff}
+.pied .indice{flex-grow:1;font-size:13px;color:var(--gris);text-align:right}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (max-width:820px){.corps{flex-direction:column}nav{width:auto;border-right:none;border-bottom:1px solid var(--bord)}.contenu,.pied{padding-left:20px;padding-right:20px}}
+</style>
+</head>
+<body>
+<div class="fenetre">
+  <div class="titre">Assistant d'installation FCC+</div>
+  <div class="corps">
+    <nav aria-label="Étapes d'installation">
+      <div class="prog">
+        <div class="prog-haut"><span>Progression</span><span id="prog-texte">0 / 9</span></div>
+        <div class="barre"><div id="prog-barre" style="width:0"></div></div>
+      </div>
+      <ol class="etapes" id="etapes"></ol>
+    </nav>
+    <main>
+      <div class="contenu" id="contenu" aria-live="polite"></div>
+      <div class="pied">
+        <button type="button" class="btn neutre" id="retour">Retour</button>
+        <span class="indice" id="indice"></span>
+        <button type="button" class="btn plein" id="continuer" disabled>Continuer</button>
+      </div>
+    </main>
+  </div>
+</div>
+<script>
+"use strict";
+const TOTAL = 9;
+let etat = null;          // réponse de /api/etat
+let vue = null;           // étape affichée
+let messages = {};        // dernier message par étape {ok, message, lines}
+let occupe = false;
+let suivi = null;
+
+const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+async function api(chemin, corps) {
+  const options = corps === undefined ? {} : {
+    method: "POST",
+    headers: {"Content-Type": "application/json", "X-FCCPlus": "1"},
+    body: JSON.stringify(corps),
+  };
+  const r = await fetch(chemin, options);
+  const data = await r.json().catch(() => ({ok: false, message: "Réponse illisible du serveur FCC+."}));
+  return data;
+}
+
+async function charger() {
+  etat = await api("/api/etat");
+  if (vue === null) vue = etat.current;
+  for (const [id, res] of Object.entries(etat.resultats || {})) if (!messages[id]) messages[id] = res;
+  dessiner();
+  if (etat.travail.en_cours && !suivi) suivi = setInterval(charger, 2000);
+  if (!etat.travail.en_cours && suivi) { clearInterval(suivi); suivi = null; }
+}
+
+function idx(id) { return etat.steps.findIndex((s) => s.id === id); }
+function etape(id) { return etat.steps[idx(id)]; }
+function franchie(s) { return s.status === "valide" || s.status === "passe"; }
+
+function dessiner() {
+  const faites = etat.steps.filter(franchie).length;
+  $("prog-texte").textContent = `${faites} / ${TOTAL}`;
+  $("prog-barre").style.width = `${Math.round(faites / TOTAL * 100)}%`;
+  const courante = idx(etat.current);
+  $("etapes").innerHTML = etat.steps.map((s, i) => {
+    const actuelle = s.id === vue;
+    let pastille;
+    if (s.status === "valide") pastille = `<span class="pastille p-fait"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Validé"><path d="M5 12l5 5 9-10"/></svg></span>`;
+    else if (s.status === "passe") pastille = `<span class="pastille p-passe" aria-label="Passée">–</span>`;
+    else pastille = `<span class="pastille ${actuelle ? "p-cours" : "p-afaire"}">${i + 1}</span>`;
+    const tag = s.status === "valide" ? "Validé" : s.status === "passe" ? "Passée — à faire plus tard" : s.tag;
+    const accessible = i <= courante || franchie(s);
+    return `<li><button type="button" data-etape="${s.id}" ${actuelle ? 'aria-current="step"' : ""} ${accessible ? "" : "disabled"}>${pastille}<span class="libelle"><b>${esc(s.label)}</b><small>${esc(tag)}</small></span></button></li>`;
+  }).join("");
+  $("contenu").innerHTML = entete() + alertes() + (CORPS[vue] || (() => ""))() + resultat(vue);
+  brancher();
+  pied();
+}
+
+function entete() {
+  const s = etape(vue);
+  const cls = s.necessity === "Obligatoire" ? "" : s.necessity === "Recommandé" ? "reco" : "facu";
+  return `<div class="entete"><div class="etiq"><span>Étape ${idx(vue) + 1} sur ${TOTAL}</span><span class="badge ${cls}">${esc(s.necessity)}</span></div><h1>${esc(TITRES[vue])}</h1><p class="intro">${INTROS[vue]}</p></div>`;
+}
+
+function alertes() {
+  if (!etat.alertes.length || vue !== "test_final") return "";
+  return etat.alertes.map((a) => `<div class="alerte jaune">${esc(a)}</div>`).join("");
+}
+
+function lignes(lines) {
+  if (!lines || !lines.length) return "";
+  return `<ul class="verifs">${lines.map((l) => {
+    const sym = l.ok ? `<span class="sym ok" aria-label="OK">✓</span>` : l.optional ? `<span class="sym opt" aria-label="Facultatif">○</span>` : `<span class="sym ko" aria-label="Problème">✗</span>`;
+    const action = l.action ? `<button type="button" class="btn" data-action="${esc(l.action)}">${esc(l.action_label)}</button>` : "";
+    return `<li>${sym}<span class="nom">${esc(l.label)}</span><span class="det">${esc(l.detail)}</span>${action}</li>`;
+  }).join("")}</ul>`;
+}
+
+function resultat(id) {
+  const r = messages[id];
+  if (!r) return "";
+  const cls = r.ok ? "ok" : r.info ? "info" : "ko";
+  const role = r.ok || r.info ? "status" : "alert";
+  return `<p class="statut ${cls}" role="${role}">${r.ok ? "✓ " : ""}${esc(r.message)}</p>${lignes(r.lines)}`;
+}
+
+function boiteComment(titre, etapes, url, libelleUrl) {
+  return `<section class="boite" aria-label="${esc(titre)}"><h2>Comment faire</h2><ol>${etapes.map((e) => `<li>${e}</li>`).join("")}</ol>${url ? `<a class="lien-ext" href="${esc(url)}" target="_blank" rel="noopener">${esc(libelleUrl)} <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a>` : ""}</section>`;
+}
+
+function champCle(id, label, placeholder, existante) {
+  const deja = existante === "trousseau"
+    ? `<div class="alerte bleue">Une clé est déjà rangée dans ton Trousseau. <button type="button" class="btn" data-reutiliser="${id}">La vérifier et l'utiliser</button></div>`
+    : existante === "fcc"
+    ? `<div class="alerte bleue">Une clé est déjà enregistrée dans FCC, en clair dans ~/.fcc/.env. Si tu la ranges dans le Trousseau, elle sera retirée de ce fichier : ton ancienne app FCC ne la verra plus, et FCC se lancera désormais avec la commande <code>fccplus</code>. <button type="button" class="btn" data-reutiliser="${id}">La vérifier et la ranger dans le Trousseau</button></div>`
+    : "";
+  return `${deja}<div class="champ"><label for="cle-${id}">${esc(label)}</label><div class="ligne"><input id="cle-${id}" type="password" autocomplete="off" spellcheck="false" placeholder="${esc(placeholder)}"><button type="button" class="btn" data-verifier="${id}">Vérifier</button></div></div>`;
+}
+
+function boutonPasser(id) {
+  return `<div><button type="button" class="btn neutre" data-passer="${id}">Passer cette étape</button></div>`;
+}
+
+const TITRES = {
+  mac: "Vérification du Mac", outils: "Outils nécessaires", nvidia: "Ta clé API NVIDIA",
+  freellmapi: "FreeLLMAPI", groq: "Clé Groq", gemini: "Clé Gemini",
+  autres: "Autres fournisseurs gratuits", profil: "Profil et dossier de projet", test_final: "Test final",
+};
+const INTROS = {
+  mac: "L'assistant vérifie que ton Mac convient : version de macOS, mémoire, espace disque et connexion Internet.",
+  outils: "FCC+ s'appuie sur quelques outils. Ceux qui manquent s'installent dans ton dossier personnel, sans mot de passe administrateur, seulement quand tu cliques sur « Installer ».",
+  nvidia: "FCC+ utilise les modèles gratuits de NVIDIA pour coder et lire les images. La clé est gratuite et sera rangée dans le Trousseau de ton Mac, jamais en clair dans un fichier.",
+  freellmapi: "FreeLLMAPI regroupe les offres gratuites de nombreux fournisseurs et prend le relais quand NVIDIA est saturé.",
+  groq: "Groq sert à transcrire la parole des vidéos qui n'ont pas de sous-titres. Recommandé, mais pas obligatoire.",
+  gemini: "Gemini peut analyser une vidéo entière et sert de secours. Recommandé, mais pas obligatoire.",
+  autres: "D'autres offres gratuites peuvent servir de secours supplémentaire. Ajoute celles que tu veux, ou passe cette étape.",
+  profil: "Le profil règle l'équilibre entre qualité des réponses et économie du quota gratuit. Tu pourras le changer plus tard.",
+  test_final: "Dernière vérification, en conditions réelles : une question texte et une image passent par FCC+. Si tu as ajouté Groq ou Gemini, une courte vidéo de test est aussi analysée.",
+};
+
+const CORPS = {
+  mac: () => `<div><button type="button" class="btn plein" data-verifier="mac">Vérifier mon Mac</button></div>`,
+  outils: () => `<div><button type="button" class="btn plein" data-verifier="outils">Vérifier les outils</button></div>`,
+  nvidia: () => boiteComment("Clé NVIDIA", [
+      "Ouvre build.nvidia.com et crée un compte gratuit (ou connecte-toi).",
+      "Clique sur ton profil, puis sur « API Keys », puis « Generate API Key ».",
+      "Copie la clé : elle commence par <code>nvapi-</code>",
+    ], "https://build.nvidia.com", "Ouvrir build.nvidia.com")
+    + champCle("nvidia", "Colle ta clé ici", "nvapi-…", etat.infos.nvidia_existante),
+  freellmapi: () => {
+    const i = etat.infos, t = etat.travail;
+    const app = i.freellmapi_app_installee
+      ? `<label class="carte"><input type="radio" name="mode" value="app" ${i.freellmapi_mode !== "service" ? "checked" : ""}><b>Utiliser ton app FreeLLMAPI</b><span>${i.freellmapi_app_active ? "Ton app est ouverte et répond." : "Ton app est installée mais fermée : ouvre-la d'abord."} Il suffit de sa clé unique.</span></label>`
+      : "";
+    const service = `<label class="carte"><input type="radio" name="mode" value="service" ${i.freellmapi_mode === "service" || !i.freellmapi_app_installee ? "checked" : ""}><b>Installer le service léger</b><span>Rien à faire de ton côté : l'assistant installe FreeLLMAPI (sans Electron, plus sobre), crée sa clé de chiffrement et y ajoute tes clés.</span></label>`;
+    const choisi = document.querySelector('input[name="mode"]:checked')?.value || (i.freellmapi_app_installee && i.freellmapi_mode !== "service" ? "app" : "service");
+    const appForm = choisi === "app"
+      ? (i.freellmapi_cle_existante ? `<div class="alerte bleue">La clé unique de ton app est déjà enregistrée (dans FCC ou dans le Trousseau). Elle sera rangée dans le Trousseau et retirée de ~/.fcc/.env. <button type="button" class="btn" data-reutiliser="freellmapi">La vérifier et l'utiliser</button></div>` : "")
+        + boiteComment("Clé unique", ["Ouvre ton app FreeLLMAPI (icône de la barre de menus).", "Copie la clé unique : elle commence par <code>freellmapi-</code>"], "", "")
+        + `<div class="champ"><label for="cle-freellmapi">Clé unique de ton app</label><div class="ligne"><input id="cle-freellmapi" type="password" autocomplete="off" placeholder="freellmapi-…"><button type="button" class="btn" data-verifier="freellmapi">Vérifier</button></div></div>`
+      : `<div><button type="button" class="btn plein" data-installer-service ${t.en_cours ? "disabled" : ""}>${t.en_cours ? "Installation en cours…" : "Installer et démarrer le service"}</button></div>`;
+    const progres = (t.en_cours || t.fait.length || t.erreur)
+      ? `<ul class="verifs">${t.fait.map((f) => `<li><span class="sym ok">✓</span><span class="det">${esc(f)}</span></li>`).join("")}${t.actuel ? `<li><span class="sym" style="color:var(--bleu)">●</span><span class="det"><b>${esc(t.actuel)}…</b></span></li>` : ""}${t.erreur ? `<li><span class="sym ko">✗</span><span class="det">${esc(t.erreur)}</span></li>` : ""}</ul>`
+      : "";
+    return `<div class="choix" role="radiogroup" aria-label="Choix FreeLLMAPI">${app}${service}</div>${appForm}${progres}`;
+  },
+  groq: () => boiteComment("Clé Groq", [
+      "Crée un compte gratuit sur console.groq.com (ou connecte-toi).",
+      "Va dans « API Keys », puis « Create API Key ».",
+      "Copie la clé (elle commence en général par <code>gsk_</code>).",
+    ], "https://console.groq.com/keys", "Ouvrir console.groq.com")
+    + champCle("groq", "Colle ta clé Groq ici", "gsk_…", etat.infos.groq_existante) + boutonPasser("groq"),
+  gemini: () => boiteComment("Clé Gemini", [
+      "Ouvre aistudio.google.com avec ton compte Google.",
+      "Clique sur « Get API key » (ou « Create API key »).",
+      "Copie la clé avec le bouton « Copier la clé ».",
+    ], "https://aistudio.google.com/app/apikey", "Ouvrir Google AI Studio")
+    + champCle("gemini", "Colle ta clé Gemini ici", "AIza…", etat.infos.gemini_existante) + boutonPasser("gemini"),
+  autres: () => etat.infos.autres.map((p) =>
+      `<div class="champ"><label for="cle-${p.id}">${esc(p.label)} ${p.enregistree ? "— ✓ enregistrée" : ""}</label><p class="statut info" style="margin:0">${esc(p.howto)} <a href="${esc(p.url)}" target="_blank" rel="noopener">Obtenir une clé</a></p><div class="ligne"><input id="cle-${p.id}" type="password" autocomplete="off" placeholder="Clé ${esc(p.label)}"><button type="button" class="btn" data-autre="${p.id}">Vérifier</button></div></div>`
+    ).join("") + `<div class="ligne"><button type="button" class="btn plein" data-verifier="autres">Valider cette étape</button>${boutonPasser("autres")}</div>`,
+  profil: () => `<div class="choix" role="radiogroup" aria-label="Profil">${etat.infos.profils.map((p) =>
+      `<label class="carte"><input type="radio" name="profil" value="${p.id}" ${p.id === etat.infos.profil ? "checked" : ""}><b>${esc(p.label)}</b><span>${esc(p.description)}</span></label>`).join("")}</div>
+    <div class="champ"><label for="dossier">Dossier de tes projets</label><div class="ligne"><input id="dossier" type="text" value="${esc(etat.infos.dossier_projet)}" spellcheck="false"><button type="button" class="btn" data-verifier="profil">Enregistrer et vérifier</button></div></div>`,
+  test_final: () => {
+    const fini = etat.termine;
+    return `<div class="ligne"><button type="button" class="btn plein" data-verifier="test_final">${fini ? "Relancer le test" : "Lancer le test final"}</button><a class="lien-ext" href="/api/export">Exporter ma configuration</a></div>`
+      + (fini ? `<div class="alerte bleue">FCC+ est prêt. Dans un terminal, va dans ton dossier de projet et lance <code>fcc-claude</code>. La prochaine fois, la commande <code>fccplus</code> démarrera tout directement.</div>` : "");
+  },
+};
+
+function cle(id) { return ($("cle-" + id)?.value || "").trim(); }
+
+async function verifier(id, corps) {
+  if (occupe) return;
+  occupe = true;
+  messages[id] = {ok: false, info: true, message: id === "test_final" ? "Test en cours (démarrage de FCC, puis texte, image et vidéo)… cela peut prendre quelques minutes." : id === "nvidia" ? "Test en cours : appel d'un modèle texte et d'un modèle de vision…" : "Vérification en cours…"};
+  dessiner();
+  try {
+    messages[id] = await api(`/api/etapes/${id}/verifier`, corps || {});
+  } catch (e) {
+    messages[id] = {ok: false, message: "Le serveur FCC+ ne répond plus. Relance la commande fccplus."};
+  }
+  occupe = false;
+  await charger();
+}
+
+function brancher() {
+  document.querySelectorAll("[data-etape]").forEach((b) => b.onclick = () => { vue = b.dataset.etape; dessiner(); });
+  document.querySelectorAll("[data-verifier]").forEach((b) => b.onclick = () => {
+    const id = b.dataset.verifier;
+    if (id === "profil") return verifier("profil", {profil: document.querySelector('input[name="profil"]:checked')?.value, dossier: $("dossier").value});
+    if (id === "freellmapi") return verifier("freellmapi", {mode: "app", cle: cle("freellmapi")});
+    verifier(id, {cle: cle(id)});
+  });
+  document.querySelectorAll("[data-reutiliser]").forEach((b) => b.onclick = () => {
+    const id = b.dataset.reutiliser;
+    verifier(id, id === "freellmapi" ? {mode: "app", utiliser_existante: true} : {utiliser_existante: true});
+  });
+  document.querySelectorAll("[data-autre]").forEach((b) => b.onclick = () => verifier("autres", {fournisseur: b.dataset.autre, cle: cle(b.dataset.autre)}));
+  document.querySelectorAll("[data-installer-service]").forEach((b) => b.onclick = async () => {
+    await api("/api/etapes/freellmapi/verifier", {mode: "service"});
+    await charger();
+  });
+  document.querySelectorAll('input[name="mode"]').forEach((r) => r.onchange = () => dessiner());
+  document.querySelectorAll("[data-passer]").forEach((b) => b.onclick = async () => {
+    const s = etape(b.dataset.passer);
+    if (!confirm(`${s.skip_warning}\n\nTu pourras faire cette étape plus tard. Passer quand même ?`)) return;
+    const r = await api(`/api/etapes/${s.id}/passer`, {});
+    messages[s.id] = {ok: false, info: true, message: r.message || "Étape passée."};
+    await charger();
+    avancer();
+  });
+  document.querySelectorAll("[data-action]").forEach((b) => b.onclick = async () => {
+    const action = b.dataset.action;
+    if (action === "creer_dossier") return verifier("profil", {profil: document.querySelector('input[name="profil"]:checked')?.value, dossier: $("dossier").value, creer: true});
+    if (action.startsWith("installer:")) {
+      if (occupe) return;
+      occupe = true;
+      b.disabled = true; b.textContent = "Installation…";
+      const r = await api(`/api/outils/${action.split(":")[1]}/installer`, {});
+      occupe = false;
+      messages.outils = {ok: false, info: r.ok, message: r.message};
+      await verifier("outils");
+    }
+  });
+}
+
+function pied() {
+  const s = etape(vue);
+  const ok = franchie(s);
+  const i = idx(vue);
+  $("continuer").disabled = !ok || i === TOTAL - 1;
+  $("continuer").textContent = i === TOTAL - 1 ? "Terminé" : "Continuer";
+  $("retour").disabled = i === 0;
+  $("indice").textContent = i === TOTAL - 1
+    ? (ok ? "Installation terminée." : "Le test final doit réussir pour terminer.")
+    : ok ? (s.status === "passe" ? "Étape passée : tu peux continuer." : "Étape validée, tu peux continuer.")
+    : "Continuer se débloque quand l'étape est vérifiée.";
+}
+
+function avancer() {
+  const i = idx(vue);
+  if (i < TOTAL - 1) { vue = etat.steps[i + 1].id; dessiner(); $("contenu").focus?.(); }
+}
+$("continuer").onclick = () => { if (franchie(etape(vue))) avancer(); };
+$("retour").onclick = () => { const i = idx(vue); if (i > 0) { vue = etat.steps[i - 1].id; dessiner(); } };
+
+charger().catch(() => { $("contenu").innerHTML = `<p class="statut ko" role="alert">Impossible de joindre le serveur FCC+. Relance la commande <code>fccplus</code>.</p>`; });
+</script>
+</body>
+</html>
