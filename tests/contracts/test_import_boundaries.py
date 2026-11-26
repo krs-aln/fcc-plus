@@ -17,7 +17,9 @@ ALLOWED_PACKAGE_DEPENDENCIES: dict[str, set[str]] = {
     "application": {"config", "core"},
     "messaging": {"core"},
     "providers": {"application", "config", "core"},
-    "api": {"application", "config", "core"},
+    "api": {"application", "config", "core", "plus"},
+    # FCC+ : modules ajoutés au moteur (routage, secours, file, anti-secrets...).
+    "plus": {"application", "config", "core"},
     "harnesses": {"application", "config", "core"},
     "cli": {"application", "config", "core", "harnesses"},
     "runtime": {

@@ -1,0 +1,93 @@
+# Réglages FCC+ — à copier dans ~/.fcc/fccplus.toml
+#
+# Sans ce fichier, FCC fonctionne exactement comme le projet d'origine.
+# Le fichier est relu automatiquement à chaque modification (pas de redémarrage).
+# Un fichier invalide désactive FCC+ (l'erreur est écrite dans le journal de FCC).
+#
+# Un modèle s'écrit « fournisseur/modèle ». Pour FreeLLMAPI, écrire
+# « freellmapi/auto » : FCC+ retrouve tout seul le fournisseur personnalisé
+# nommé « FreeLLMAPI » dans FCC. Un modèle dont le fournisseur n'est pas
+# configuré est ignoré (avec un avertissement dans le journal).
+
+# ---------------------------------------------------------------------------
+# Modèles par rôle, par ordre de préférence.
+# Le premier est utilisé ; les suivants servent de secours en cas d'erreur
+# ou de limite atteinte (429, 5xx). Pour les rôles autres que « vision », la
+# liste de secours générale de FCC (MODEL_FALLBACKS) est ajoutée à la fin.
+# ---------------------------------------------------------------------------
+[roles]
+# Modèles vérifiés le 26/11/2026 avec une clé gratuite. Kimi K3.1 Pro et
+# GLM 5.3 Flash ne répondaient pas (surcharge), Gemma 3 n'était plus servi.
+vision = [
+  "nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b",
+  "nvidia_nim/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+]
+raisonnement = [
+  "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b",
+  "nvidia_nim/mistralai/mistral-large-4-1t-a52b",
+  "freellmapi/auto",
+]
+code = [
+  "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b",
+  "nvidia_nim/mistralai/mistral-large-4-1t-a52b",
+  "freellmapi/auto",
+]
+rapide = [
+  "nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b",
+  "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b",
+  "freellmapi/auto",
+]
+
+# ---------------------------------------------------------------------------
+# Règles de routage par tâche, testées dans l'ordre ; la première qui
+# correspond gagne. Une image dans la conversation passe toujours en premier
+# par le rôle « vision ».
+# Conditions possibles (toutes celles indiquées doivent être vraies) :
+#   niveaux          : niveau demandé par Claude Code (opus, sonnet, haiku, fable)
+#   mots_cles        : mots dans la dernière consigne écrite par l'utilisateur
+#   outils_seulement : la requête ne propose que ces outils
+#   agents           : principal, sous-agent, utilitaire
+# ---------------------------------------------------------------------------
+[[regles]]
+role = "raisonnement"
+mots_cles = ["planifie", "plan d'action", "architecture", "conçois", "plan mode is active"]
+
+[[regles]]
+role = "rapide"
+niveaux = ["haiku"]
+
+[[regles]]
+role = "raisonnement"
+niveaux = ["opus", "fable"]
+
+[[regles]]
+role = "code"
+niveaux = ["sonnet"]
+
+# ---------------------------------------------------------------------------
+[anti_secrets]
+actif = true
+# "masquer" remplace chaque secret par un repère ; "bloquer" refuse l'envoi.
+mode = "masquer"
+# Motifs personnels (expressions régulières), ex. un numéro de compte IBKR :
+motifs_supplementaires = []
+# motifs_supplementaires = ['\bU\d{7}\b']
+
+[compression]
+actif = true
+# Résultat d'outil raccourci au-delà de ce nombre de caractères.
+seuil_caracteres = 30000
+# Rôles concernés (liste vide = tous).
+roles = ["rapide"]
+
+[cache]
+actif = true
+duree_minutes = 60
+taille_max_mo = 1024
+
+[file_attente]
+actif = true
+# Requêtes envoyées en même temps aux fournisseurs (2 à 3 conseillé).
+max_simultanees = 3
+# Plus le chiffre est petit, plus l'agent passe en premier.
+priorites = { principal = 0, utilitaire = 1, sous-agent = 2 }

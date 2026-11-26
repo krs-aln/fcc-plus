@@ -30,6 +30,8 @@ from free_claude_code.core.gemini import GeminiRequest
 from free_claude_code.core.json_types import JsonObject, JsonValue
 from free_claude_code.core.openai_responses import OpenAIResponsesRequest
 from free_claude_code.core.trace import trace_event
+from free_claude_code.plus.pipeline import prepare_messages as prepare_plus_messages
+from free_claude_code.plus.priority import Release
 
 from .dependencies import (
     get_services,
@@ -49,6 +51,7 @@ from .model_catalog import (
     build_models_list_response,
     build_muse_models_list_response,
 )
+from .plus_cache import cached_http_response
 from .ports import ApiServices
 from .request_errors import ordinary_application_error_response
 from .request_ids import get_request_id
@@ -175,9 +178,34 @@ async def _create_messages_response(
     request_headers: Mapping[str, str] | None = None,
 ) -> object:
     lease: RequestRuntimeLease | None = None
+    # FCC+ : file d'attente et libération combinées (voir plus/pipeline.py).
+    turn_release: Release | None = None
+
+    async def release() -> None:
+        try:
+            if turn_release is not None:
+                await turn_release()
+        finally:
+            if lease is not None:
+                await lease.release()
+
     try:
         lease = await services.requests.acquire()
-        router = ModelRouter(lease.settings)
+        settings = lease.settings
+        plus = (
+            prepare_plus_messages(request_data, settings)
+            if not isinstance(request_data, MessagesRequest)
+            else None
+        )
+        if plus is not None:
+            request_data, settings = plus.body, plus.settings
+            cached = plus.cached_response()
+            if cached is not None:
+                return await bind_response_lifetime(
+                    cached_http_response(cached), release
+                )
+            turn_release = await plus.wait_turn()
+        router = ModelRouter(settings)
         raw = (
             request_data.model_dump(mode="json", exclude_unset=True)
             if isinstance(request_data, MessagesRequest)
@@ -211,7 +239,7 @@ async def _create_messages_response(
                     ) from error
             await lease.wait_for_token_estimation()
         handler = MessagesHandler(
-            lease.settings,
+            settings,
             web_tools=services.web_tools,
             provider_resolver=_provider_resolver(lease),
             token_counter=get_token_count,
@@ -228,20 +256,20 @@ async def _create_messages_response(
         else:
             assert isinstance(request_data, MessagesRequest)
             response = await handler.create(request_data, request_id=request_id)
+        if plus is not None:
+            response = plus.capture(response)
     except ApplicationError as exc:
-        if lease is not None:
-            await lease.release()
+        await release()
         return ordinary_application_error_response(
             exc,
             wire_api="messages",
             request_id=request_id,
         )
     except BaseException:
-        if lease is not None:
-            await lease.release()
+        await release()
         raise
     assert lease is not None
-    return await bind_response_lifetime(response, lease.release)
+    return await bind_response_lifetime(response, release)
 
 
 async def _create_responses_response(
