@@ -24,11 +24,13 @@ vision = [
 ]
 raisonnement = [
   "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b",
+  "nvidia_nim/minimaxai/minimax-m3.1-flash",
   "nvidia_nim/mistralai/mistral-large-4-1t-a52b",
   "freellmapi/auto",
 ]
 code = [
   "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b",
+  "nvidia_nim/minimaxai/minimax-m3.1-flash",
   "nvidia_nim/mistralai/mistral-large-4-1t-a52b",
   "freellmapi/auto",
 ]

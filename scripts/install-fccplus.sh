@@ -8,8 +8,11 @@
 #   2. télécharge FCC+ dans ~/.local/share/fccplus/fcc-plus (ou le met à jour) ;
 #   3. installe ses dépendances Python (sur Mac Intel, compile OpenSSL dans
 #      ~/.local/share/fccplus/openssl si nécessaire) ;
-#   4. crée la commande « fccplus » dans ~/.local/bin ;
-#   5. lance « fccplus », qui ouvre l'assistant d'installation.
+#   4. construit l'interface (si Node.js est présent) ;
+#   5. crée la commande « fccplus » dans ~/.local/bin ;
+#   6. lance « fccplus », qui ouvre l'assistant d'installation.
+# L'application Mac (fenêtre Tauri) se construit à part :
+#   cd fccplus-app && npm ci && npm run build   (Rust requis)
 # Rien n'est installé dans les dossiers système ; aucun mot de passe demandé.
 #
 # Réglages possibles (variables d'environnement) :
@@ -78,6 +81,14 @@ if ! uv sync --locked --project "$DIR" --quiet; then
   [ -x "$HOME_PLUS/openssl/bin/openssl" ] || construire_openssl
   OPENSSL_DIR="$HOME_PLUS/openssl" OPENSSL_STATIC=1 \
     uv sync --locked --project "$DIR" --quiet || echec "Installation des dépendances impossible."
+fi
+
+dire "Construction de l'interface"
+if command -v npm >/dev/null 2>&1; then
+  (cd "$DIR/fccplus-ui" && npm ci --no-audit --no-fund --silent && npm run build --silent) \
+    || echec "Construction de l'interface impossible."
+else
+  printf "Node.js manque : l'assistant d'installation te proposera de l'installer ;\nl'interface sera construite ensuite avec « cd %s/fccplus-ui && npm ci && npm run build ».\n" "$DIR"
 fi
 
 dire "Création de la commande fccplus"

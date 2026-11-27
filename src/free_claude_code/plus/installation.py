@@ -45,6 +45,8 @@ class InstallationState:
     dossier_projet: str = ""
     dernier_controle_catalogue: float = 0.0
     alertes_catalogue: list[str] = field(default_factory=list)
+    # Dossiers de projet ajoutés dans l'interface (en plus de dossier_projet).
+    projets: list[str] = field(default_factory=list)
 
     @property
     def assistant_termine(self) -> bool:
@@ -92,6 +94,7 @@ def load_state() -> InstallationState:
         dernier_controle_catalogue=float(controle)
         if isinstance(controle, int | float)
         else 0.0,
+        projets=[text(p) for p in arr(data.get("projets")) if text(p)],
         alertes_catalogue=[
             text(a) for a in arr(data.get("alertes_catalogue")) if text(a)
         ],

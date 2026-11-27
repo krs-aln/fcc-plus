@@ -84,7 +84,8 @@ def test_fcc_environment_injects_keys_and_freellmapi_unified_key() -> None:
         },
         {"provider_id": "custom_" + "b" * 32, "display_name": "Autre"},
     ]
-    env = fcc_environment(store, {"PATH": "/bin"}, providers)
+    env = fcc_environment(store, {"PATH": "/bin", "PORT": "8090"}, providers)
+    assert env["PORT"] == "8082"  # un PORT hérité ne déplace pas FCC
     assert env["PATH"] == "/bin"
     assert env["NVIDIA_NIM_API_KEY"] == "nvapi-x"
     assert env["GROQ_API_KEY"] == "gsk_y"

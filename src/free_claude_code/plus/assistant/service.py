@@ -414,7 +414,7 @@ class AssistantService:
                 job.done.append("Service démarré et testé")
             job.result = result
             self._record("freellmapi", result)
-        except (RuntimeError, OSError, AssistantError) as error:
+        except (RuntimeError, OSError) as error:
             job.error = str(error)
             self._record(
                 "freellmapi", CheckResult(False, f"Installation impossible : {error}")

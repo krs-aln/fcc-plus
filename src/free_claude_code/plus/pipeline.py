@@ -21,6 +21,7 @@ from .compression import compress_tool_results
 from .config import AgentKind, PlusConfig, load_plus_config
 from .priority import Release, shared_gate
 from .routing import agent_kind, choose_route, settings_for_route
+from .routing_log import record_route
 from .secrets_filter import filter_secrets
 
 
@@ -108,6 +109,12 @@ def prepare_messages(
             if compression.blocks
             else ""
         ),
+    )
+    record_route(
+        agent,
+        role or "réglage FCC",
+        choice.models[0] if choice else str(body.get("model", "")),
+        scan.total,
     )
     return PreparedMessages(
         body=body,

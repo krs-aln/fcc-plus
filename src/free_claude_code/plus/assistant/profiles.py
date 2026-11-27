@@ -18,14 +18,16 @@ from .results import CheckLine, CheckResult
 ULTRA = "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"
 LIGHTNING = "nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b"
 MISTRAL = "nvidia_nim/mistralai/mistral-large-4-1t-a52b"
+# MiniMax M3.1 Flash, servi gratuitement par NVIDIA (vérifié le 26/11/2026).
+MINIMAX = "nvidia_nim/minimaxai/minimax-m3.1-flash"
 VISION = "nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b"
 OMNI = "nvidia_nim/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"
 FREELLMAPI = "freellmapi/auto"
 
 DEFAULT_ROLES: dict[str, list[str]] = {
     "vision": [VISION, OMNI],
-    "raisonnement": [ULTRA, MISTRAL, FREELLMAPI],
-    "code": [ULTRA, MISTRAL, FREELLMAPI],
+    "raisonnement": [ULTRA, MINIMAX, MISTRAL, FREELLMAPI],
+    "code": [ULTRA, MINIMAX, MISTRAL, FREELLMAPI],
     "rapide": [LIGHTNING, ULTRA, FREELLMAPI],
 }
 PLAN_WORDS = [
@@ -72,7 +74,7 @@ PROFILES: dict[str, Profile] = {
         "Économe",
         "Préserve le quota gratuit : modèles rapides en priorité, 2 requêtes à la "
         "fois, cache plus long, résultats d'outils raccourcis partout.",
-        {**DEFAULT_ROLES, "code": [LIGHTNING, ULTRA, FREELLMAPI]},
+        {**DEFAULT_ROLES, "code": [LIGHTNING, MINIMAX, ULTRA, FREELLMAPI]},
         [
             {"role": "raisonnement", "mots_cles": PLAN_WORDS},
             {"role": "rapide", "niveaux": ["haiku", "sonnet"]},

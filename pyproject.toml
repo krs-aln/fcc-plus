@@ -41,6 +41,7 @@ dependencies = [
     "pyperclip>=1.11.0",
     "sqlalchemy>=2.1.8",
     "ruamel-yaml>=0.19.1",
+    "claude-agent-sdk>=0.2.189",
 ]
 
 [project.scripts]

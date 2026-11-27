@@ -65,9 +65,16 @@ def fcc_environment(
     store: SecretStore,
     base: Mapping[str, str],
     custom_providers: list[dict[str, object]],
+    *,
+    port: int = 8082,
 ) -> dict[str, str]:
-    """Environnement de FCC : celui du superviseur + les clés du Trousseau."""
+    """Environnement de FCC : celui du superviseur + les clés du Trousseau.
+
+    Le port est imposé : une variable PORT héritée (posée par un autre outil
+    pour FCC+ lui-même) ne doit pas déplacer FCC.
+    """
     env = dict(base)
+    env["PORT"] = str(port)
     for secret, variable in FCC_ENV_FROM_KEYCHAIN.items():
         value = store.get(secret)
         if value:
@@ -201,7 +208,7 @@ class Supervisor:
             name="FCC",
             command=fcc_server_command,
             environment=lambda: fcc_environment(
-                self._store, os.environ, managed_custom_providers()
+                self._store, os.environ, managed_custom_providers(), port=fcc_port
             ),
             health_url=f"http://127.0.0.1:{fcc_port}/health",
             log_path=log_dir / "fcc.log" if log_dir else None,

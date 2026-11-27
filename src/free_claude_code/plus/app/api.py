@@ -1,0 +1,366 @@
+"""Routes de l'application FCC+ (interface de la phase 3) et connexion en direct.
+
+Tout est local : chaque route exige un accès depuis ce Mac ; les actions
+exigent en plus l'en-tête ``X-FCCPlus`` ; la connexion en direct (WebSocket)
+vérifie aussi l'origine de la page.
+"""
+
+import asyncio
+import base64
+import contextlib
+import re
+from importlib import resources
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import APIRouter, Body, Depends, Query, WebSocket, WebSocketDisconnect
+from fastapi.responses import HTMLResponse, JSONResponse, Response
+
+from free_claude_code.config.loader import get_settings
+from free_claude_code.core.json_types import JsonObject, JsonValue
+
+from ..assistant.service import AssistantError, AssistantService
+from ..config import load_plus_config
+from ..guards import require_action, require_local, websocket_allowed
+from ..installation import load_state, save_state
+from ..json_access import arr, obj, text
+from ..keychain import SecretStore
+from ..routing_log import recent
+from ..supervisor import Supervisor
+from . import settings as app_settings
+from .events import EventBus
+from .sessions import Attachment, Decision, SessionManager
+
+MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024
+IMAGE_TYPES = ("image/png", "image/jpeg", "image/gif", "image/webp")
+# Étape de l'assistant qui teste chaque fournisseur depuis les Réglages.
+KEY_STEPS = {"nvidia": "nvidia", "groq": "groq", "gemini": "gemini"}
+
+
+def ui_dist() -> Path:
+    return Path(str(resources.files("free_claude_code.plus"))) / "ui_dist"
+
+
+def _ok(**extra: JsonValue) -> JSONResponse:
+    return JSONResponse({"ok": True, **extra})
+
+
+def _error(message: str, status: int = 400) -> JSONResponse:
+    return JSONResponse({"ok": False, "message": message}, status_code=status)
+
+
+def projects(state_projects: list[str], default: str) -> list[JsonObject]:
+    paths = [p for p in dict.fromkeys([default, *state_projects]) if p]
+    return [
+        {"chemin": p, "nom": Path(p).name or p, "existe": Path(p).is_dir()}
+        for p in paths
+    ]
+
+
+def save_attachment(project: str, name: str, data: bytes) -> str:
+    """Range une pièce jointe dans ``<projet>/.fccplus/pieces/`` et renvoie son chemin."""
+    safe = re.sub(r"[^\w.\- ]", "_", Path(name).name).strip(". ") or "piece"
+    folder = Path(project) / ".fccplus" / "pieces"
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / safe
+    counter = 1
+    while target.exists():
+        target = folder / f"{target.stem}-{counter}{target.suffix}"
+        counter += 1
+    target.write_bytes(data)
+    return str(target)
+
+
+def attachments_from(project: str, raw: JsonValue) -> list[Attachment]:
+    items: list[Attachment] = []
+    for entry in arr(raw):
+        data = obj(entry)
+        name = text(data.get("nom")) or "piece"
+        media_type = text(data.get("type")) or "application/octet-stream"
+        encoded = text(data.get("donnees_b64"))
+        try:
+            content = base64.b64decode(encoded, validate=True)
+        except ValueError as error:
+            raise ValueError(f"Pièce jointe « {name} » illisible.") from error
+        if len(content) > MAX_ATTACHMENT_BYTES:
+            raise ValueError(f"Pièce jointe « {name} » trop lourde (20 Mo au plus).")
+        if media_type in IMAGE_TYPES:
+            items.append(Attachment(name=name, media_type=media_type, data_b64=encoded))
+        else:
+            items.append(
+                Attachment(
+                    name=name,
+                    media_type=media_type,
+                    path=save_attachment(project, name, content),
+                )
+            )
+    return items
+
+
+def build_router(
+    manager: SessionManager,
+    bus: EventBus,
+    service: AssistantService,
+    supervisor: Supervisor,
+    store: SecretStore,
+) -> APIRouter:
+    router = APIRouter()
+    local = [Depends(require_local)]
+    action = [Depends(require_action)]
+
+    @router.get("/app", dependencies=local)
+    @router.get("/app/", dependencies=local)
+    async def app_page() -> Response:
+        index = ui_dist() / "index.html"
+        if not index.exists():
+            return HTMLResponse(
+                "<p style='font-family:sans-serif'>L'interface FCC+ n'est pas encore "
+                "construite. Dans le dossier <code>fccplus-ui</code>, lance "
+                "<code>npm install && npm run build</code>.</p>",
+                status_code=503,
+            )
+        return HTMLResponse(
+            index.read_text(encoding="utf-8"), headers={"Cache-Control": "no-store"}
+        )
+
+    @router.get("/app/assets/{name}", dependencies=local)
+    async def app_asset(name: str) -> Response:
+        folder = (ui_dist() / "assets").resolve()
+        path = (folder / name).resolve()
+        if path.parent != folder or not path.is_file():
+            return Response(status_code=404)
+        media = {
+            ".js": "text/javascript",
+            ".css": "text/css",
+            ".svg": "image/svg+xml",
+            ".woff2": "font/woff2",
+        }.get(path.suffix, "application/octet-stream")
+        return Response(
+            path.read_bytes(),
+            media_type=media,
+            headers={"Cache-Control": "max-age=31536000, immutable"},
+        )
+
+    @router.get("/api/app/etat", dependencies=local)
+    async def overview() -> JSONResponse:
+        state = load_state()
+        config = load_plus_config()
+        settings = get_settings()
+        return JSONResponse(
+            {
+                "projets": projects(state.projets, state.dossier_projet),
+                "projet_courant": state.dossier_projet,
+                "modeles": app_settings.model_choices(config),
+                "max_agents": config.file_attente.max_simultanees if config else 3,
+                "quota": app_settings.quota(
+                    recent(60),
+                    settings.provider_rate_limit,
+                    settings.provider_rate_window,
+                ),
+                "fcc_actif": supervisor.fcc.running or supervisor.fcc.external,
+                "assistant_termine": state.assistant_termine,
+                "sessions": [live.to_json() for live in manager.live.values()],
+            }
+        )
+
+    @router.get("/api/app/routage", dependencies=local)
+    async def routing() -> JSONResponse:
+        """Dernier modèle utilisé par type d'agent, et jauge du quota."""
+        latest: dict[str, JsonValue] = {}
+        for record in recent(600):
+            latest[record.agent] = {
+                "role": record.role,
+                "modele": app_settings.model_label(record.model),
+            }
+        minute = recent(60)
+        settings = get_settings()
+        return JSONResponse(
+            {
+                "par_agent": latest,
+                "quota": app_settings.quota(
+                    minute, settings.provider_rate_limit, settings.provider_rate_window
+                ),
+                "secrets_masques": sum(r.secrets for r in minute),
+            }
+        )
+
+    @router.get("/api/app/historique", dependencies=local)
+    async def history(projet: Annotated[str, Query()]) -> JSONResponse:
+        return JSONResponse(await asyncio.to_thread(manager.history, projet))
+
+    @router.get("/api/app/conversation/{session_id}", dependencies=local)
+    async def conversation(
+        session_id: str, projet: Annotated[str, Query()]
+    ) -> JSONResponse:
+        try:
+            messages = await asyncio.to_thread(manager.transcript, session_id, projet)
+        except ValueError, OSError:
+            return _error("Conversation introuvable.", 404)
+        return JSONResponse(messages)
+
+    @router.post("/api/app/projets", dependencies=action)
+    async def add_project(payload: Annotated[JsonObject, Body()]) -> JSONResponse:
+        path = Path(text(payload.get("chemin"))).expanduser()
+        if not path.is_absolute() or not path.is_dir():
+            return _error(
+                "Ce dossier n'existe pas : indique un chemin complet, par exemple ~/Projets/mon-site."
+            )
+        state = load_state()
+        if str(path) not in state.projets and str(path) != state.dossier_projet:
+            state.projets.append(str(path))
+            save_state(state)
+        return _ok(chemin=str(path))
+
+    @router.post("/api/app/envoyer", dependencies=action)
+    async def send(payload: Annotated[JsonObject, Body()]) -> JSONResponse:
+        project = text(payload.get("projet"))
+        prompt = text(payload.get("texte")).strip()
+        if not prompt:
+            return _error("Écris d'abord ta demande.")
+        if not (supervisor.fcc.running or supervisor.fcc.external):
+            started = await asyncio.to_thread(supervisor.start_all)
+            if not started:
+                return _error(
+                    "FCC ne démarre pas : vérifie tes clés dans les Réglages (voir ~/.fcc/logs/fcc.log).",
+                    503,
+                )
+        try:
+            attachments = attachments_from(project, payload.get("pieces"))
+            key = await manager.send(
+                project=project,
+                prompt=prompt,
+                session_key=text(payload.get("cle")) or None,
+                attachments=attachments,
+                model=text(payload.get("modele")) or None,
+            )
+        except ValueError as error:
+            return _error(str(error))
+        return _ok(cle=key)
+
+    @router.post("/api/app/sessions/{key}/arreter", dependencies=action)
+    async def stop(key: str) -> JSONResponse:
+        return _ok(arrete=await manager.interrupt(key))
+
+    @router.post("/api/app/arreter-tout", dependencies=action)
+    async def stop_all() -> JSONResponse:
+        return _ok(arretes=await manager.interrupt_all())
+
+    @router.post(
+        "/api/app/sessions/{key}/agents/{task_id}/arreter", dependencies=action
+    )
+    async def stop_agent(key: str, task_id: str) -> JSONResponse:
+        return _ok(arrete=await manager.stop_agent(key, task_id))
+
+    @router.post("/api/app/sessions/{key}/permissions/{perm_id}", dependencies=action)
+    async def answer(
+        key: str, perm_id: str, payload: Annotated[JsonObject, Body()]
+    ) -> JSONResponse:
+        decision: Decision
+        match text(payload.get("decision")):
+            case "once":
+                decision = "once"
+            case "always":
+                decision = "always"
+            case "deny":
+                decision = "deny"
+            case _:
+                return _error("Réponse inconnue.")
+        if not manager.answer_permission(key, perm_id, decision):
+            return _error("Cette demande a déjà reçu une réponse.", 409)
+        return _ok()
+
+    # ------------------------------------------------------------ Réglages
+
+    @router.get("/api/app/reglages", dependencies=local)
+    async def settings_view() -> JSONResponse:
+        return JSONResponse(
+            await asyncio.to_thread(app_settings.settings_view, store, load_state())
+        )
+
+    @router.post("/api/app/reglages/profil", dependencies=action)
+    async def set_profile(payload: Annotated[JsonObject, Body()]) -> JSONResponse:
+        profile_id = text(payload.get("profil"))
+        if profile_id not in app_settings.PROFILES:
+            return _error("Profil inconnu.")
+        app_settings.apply_profile(profile_id)
+        state = load_state()
+        state.profil = profile_id
+        save_state(state)
+        return _ok()
+
+    @router.post("/api/app/reglages/roles/{role}", dependencies=action)
+    async def set_role(
+        role: str, payload: Annotated[JsonObject, Body()]
+    ) -> JSONResponse:
+        try:
+            app_settings.set_role_models(
+                role, [text(m) for m in arr(payload.get("modeles"))]
+            )
+        except ValueError as error:
+            return _error(str(error))
+        return _ok()
+
+    @router.post("/api/app/reglages/anti-secrets", dependencies=action)
+    async def set_secrets(payload: Annotated[JsonObject, Body()]) -> JSONResponse:
+        try:
+            app_settings.set_secrets_mode(text(payload.get("mode")))
+        except ValueError as error:
+            return _error(str(error))
+        return _ok()
+
+    @router.post("/api/app/reglages/agents", dependencies=action)
+    async def set_agents(payload: Annotated[JsonObject, Body()]) -> JSONResponse:
+        count = payload.get("max")
+        try:
+            app_settings.set_max_agents(count if isinstance(count, int) else 0)
+        except ValueError as error:
+            return _error(str(error))
+        return _ok()
+
+    @router.post("/api/app/reglages/cles/{provider}", dependencies=action)
+    async def set_key(
+        provider: str, payload: Annotated[JsonObject, Body()]
+    ) -> JSONResponse:
+        """Tester (sans clé) ou enregistrer (avec clé) : même vérification réelle que l'assistant."""
+        key = text(payload.get("cle"))
+        body: JsonObject = {"cle": key} if key else {"utiliser_existante": True}
+        if provider in KEY_STEPS:
+            step = KEY_STEPS[provider]
+        elif provider == "freellmapi":
+            step = "freellmapi"
+            body = {"mode": load_state().freellmapi_mode or "app", **body}
+        else:
+            step = "autres"
+            body = {"fournisseur": provider, **body}
+        try:
+            result = await asyncio.to_thread(service.verify, step, body)
+        except AssistantError as error:
+            return _error(str(error))
+        return JSONResponse(result.to_json())
+
+    # ---------------------------------------------------- connexion en direct
+
+    @router.websocket("/api/app/flux")
+    async def stream(websocket: WebSocket) -> None:
+        if not websocket_allowed(websocket):
+            await websocket.close(code=4403)
+            return
+        await websocket.accept()
+        queue = bus.subscribe()
+        try:
+            await websocket.send_json(
+                {
+                    "type": "bonjour",
+                    "sessions": [live.to_json() for live in manager.live.values()],
+                }
+            )
+            while True:
+                await websocket.send_json(await queue.get())
+        except WebSocketDisconnect, RuntimeError:
+            pass
+        finally:
+            bus.unsubscribe(queue)
+            with contextlib.suppress(RuntimeError):
+                await websocket.close()
+
+    return router

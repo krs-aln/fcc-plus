@@ -1,0 +1,13 @@
+{
+  "name": "fccplus-app",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Fenêtre Mac FCC+ (Tauri) autour de l'interface servie par fccplus",
+  "scripts": {
+    "tauri": "tauri",
+    "build": "tauri build --bundles app"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.12.6"
+  }
+}

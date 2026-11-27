@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>FCC+</title>
+<style>
+  html, body { height: 100%; margin: 0; }
+  body { display: flex; align-items: center; justify-content: center; font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; background: #FFFFFF; color: #55544F; }
+  @media (prefers-color-scheme: dark) { body { background: #1B1B1A; color: #B5B3AC; } }
+  .boite { text-align: center; }
+  .rond { width: 28px; height: 28px; margin: 0 auto 16px; border-radius: 50%; border: 3px solid #E4E2DC; border-top-color: #1D5FD1; animation: t 0.9s linear infinite; }
+  @keyframes t { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .rond { animation: none; } }
+</style>
+</head>
+<body>
+  <div class="boite" role="status">
+    <div class="rond" aria-hidden="true"></div>
+    <p>Démarrage de FCC+…</p>
+  </div>
+</body>
+</html>

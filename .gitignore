@@ -17,3 +17,10 @@ llama_cache
 /test-results/
 .vscode
 /src/free_claude_code/assets/macos/fcc-desktop-*
+
+# FCC+ : interface (dépendances et version compilée, reconstruites à l installation)
+fccplus-ui/node_modules/
+src/free_claude_code/plus/ui_dist/
+fccplus-app/node_modules/
+fccplus-app/src-tauri/target/
+fccplus-app/src-tauri/gen/

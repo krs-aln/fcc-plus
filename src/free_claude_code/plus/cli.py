@@ -16,6 +16,9 @@ from loguru import logger
 
 from free_claude_code.config import paths
 
+from .app.events import EventBus
+from .app.sessions import SessionManager
+from .assistant import fcc_config, tools
 from .assistant.service import AssistantService
 from .installation import load_state
 from .keychain import MacKeychain
@@ -23,6 +26,17 @@ from .supervisor import Supervisor
 from .web import create_app
 
 DEFAULT_PORT = 8090
+FCC_PORT = 8082
+
+
+def claude_environment() -> dict[str, str]:
+    """Claude Code (lancé par l'interface) passe par FCC+, avec le jeton du proxy."""
+    return {
+        "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{FCC_PORT}",
+        "ANTHROPIC_AUTH_TOKEN": fcc_config.proxy_token() or "",
+        "ANTHROPIC_API_KEY": "",
+        "PATH": tools.search_path(),
+    }
 
 
 class Options(argparse.Namespace):
@@ -49,18 +63,31 @@ def main(argv: list[str] | None = None) -> None:
     store = MacKeychain()
     supervisor = Supervisor(store, load_state, log_dir=paths.config_dir_path() / "logs")
     service = AssistantService(store, supervisor)
-    app = create_app(service, supervisor, store)
-    url = f"http://127.0.0.1:{args.port}/assistant"
-
+    bus = EventBus()
+    manager = SessionManager(bus, claude_environment)
+    app = create_app(service, supervisor, store, manager=manager, bus=bus)
     state = load_state()
+    page = "assistant" if args.assistant or not state.assistant_termine else "app"
+    url = f"http://127.0.0.1:{args.port}/{page}"
+
     if state.assistant_termine and not args.assistant:
         logger.info("FCC+ : démarrage de FCC et de ses services")
         threading.Thread(target=supervisor.start_all, daemon=True).start()
-    elif not args.sans_navigateur:
+    if not args.sans_navigateur:
         threading.Timer(1.5, lambda: webbrowser.open(url)).start()
-    logger.info("FCC+ : assistant sur {}", url)
+    logger.info(
+        "FCC+ : {} sur {}", "assistant" if page == "assistant" else "application", url
+    )
     try:
-        uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
+        uvicorn.run(
+            app,
+            host="127.0.0.1",
+            port=args.port,
+            log_level="warning",
+            # Les connexions en direct (onglets ouverts) ne doivent pas bloquer
+            # l'arrêt : 3 secondes au plus, puis on ferme.
+            timeout_graceful_shutdown=3,
+        )
     finally:
         supervisor.stop_all()
 

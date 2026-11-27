@@ -1,0 +1,19 @@
+[package]
+name = "fccplus-app"
+version = "0.1.0"
+description = "Fenêtre Mac FCC+"
+edition = "2021"
+license = "AGPL-3.0-only"
+
+[build-dependencies]
+tauri-build = { version = "2.5", features = [] }
+
+[dependencies]
+tauri = { version = "2.12", features = [] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
