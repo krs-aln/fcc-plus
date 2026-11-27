@@ -76,7 +76,11 @@
     {/each}
   </section>
 
-  <button type="button" class="ligne reglages" class:actif={app.vue === "reglages"} onclick={() => (app.vue = app.vue === "reglages" ? "taches" : "reglages")}>
+  <button type="button" class="ligne reglages" class:actif={app.vue === "plugins"} onclick={() => (app.vue = app.vue === "plugins" ? "taches" : "plugins")}>
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3v4M15 3v4M7 7h10v4a5 5 0 0 1-10 0z"/><path d="M12 16v5"/></svg>
+    Plugins
+  </button>
+  <button type="button" class="ligne" class:actif={app.vue === "reglages"} onclick={() => (app.vue = app.vue === "reglages" ? "taches" : "reglages")}>
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>
     Réglages
   </button>

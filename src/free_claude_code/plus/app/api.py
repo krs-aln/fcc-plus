@@ -9,6 +9,7 @@ import asyncio
 import base64
 import contextlib
 import re
+from collections.abc import Callable
 from importlib import resources
 from pathlib import Path
 from typing import Annotated
@@ -16,6 +17,7 @@ from typing import Annotated
 from fastapi import APIRouter, Body, Depends, Query, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
+from free_claude_code.config import paths
 from free_claude_code.config.loader import get_settings
 from free_claude_code.core.json_types import JsonObject, JsonValue
 
@@ -30,6 +32,7 @@ from ..supervisor import Supervisor
 from . import settings as app_settings
 from . import team, worktrees
 from .events import EventBus
+from .plugins import PluginError, PluginManager
 from .sessions import Attachment, Decision, SessionManager
 
 MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024
@@ -109,8 +112,12 @@ def build_router(
     service: AssistantService,
     supervisor: Supervisor,
     store: SecretStore,
+    plugins: PluginManager | None = None,
 ) -> APIRouter:
     router = APIRouter()
+    catalog = plugins or PluginManager(
+        paths.config_dir_path() / "cache" / "fccplus-plugins.json"
+    )
     local = [Depends(require_local)]
     action = [Depends(require_action)]
 
@@ -421,6 +428,99 @@ def build_router(
         written = await asyncio.to_thread(team.copy_to_project, project)
         return _ok(
             message=f"{len(written)} agents copiés dans .claude/agents/ du projet."
+        )
+
+    # ------------------------------------------------------------- plugins
+
+    def known_project(project: str) -> str:
+        """Seuls les projets de la barre de gauche (pas un dossier quelconque)."""
+        state = load_state()
+        allowed = {state.dossier_projet, *state.projets}
+        return project if project in allowed and Path(project).is_dir() else ""
+
+    async def plugin_action(work: Callable[[], str]) -> JSONResponse:
+        try:
+            message = await asyncio.to_thread(work)
+        except PluginError as error:
+            return _error(str(error), 409)
+        return _ok(message=message)
+
+    @router.get("/api/app/plugins/catalogue", dependencies=local)
+    async def plugin_search(
+        q: Annotated[str, Query()] = "", marketplace: Annotated[str, Query()] = ""
+    ) -> JSONResponse:
+        try:
+            found = await asyncio.to_thread(catalog.search, q, marketplace)
+        except PluginError as error:
+            return _error(str(error), 503)
+        return JSONResponse({"ok": True, **found})
+
+    @router.get("/api/app/plugins/installes", dependencies=local)
+    async def plugin_installed(projet: Annotated[str, Query()] = "") -> JSONResponse:
+        try:
+            listed = await asyncio.to_thread(catalog.installed, known_project(projet))
+        except PluginError as error:
+            return _error(str(error), 503)
+        return _ok(plugins=listed)
+
+    @router.get("/api/app/plugins/details", dependencies=local)
+    async def plugin_details(
+        id: Annotated[str, Query()], projet: Annotated[str, Query()] = ""
+    ) -> JSONResponse:
+        try:
+            found = await asyncio.to_thread(catalog.details, id, known_project(projet))
+        except PluginError as error:
+            return _error(str(error), 404)
+        return _ok(details=found)
+
+    @router.post("/api/app/plugins/installer", dependencies=action)
+    async def plugin_install(payload: Annotated[JsonObject, Body()]) -> JSONResponse:
+        project = known_project(text(payload.get("projet")))
+        everywhere = payload.get("partout") is True
+        return await plugin_action(
+            lambda: catalog.install(text(payload.get("id")), project, everywhere)
+        )
+
+    @router.post("/api/app/plugins/activer", dependencies=action)
+    async def plugin_toggle(payload: Annotated[JsonObject, Body()]) -> JSONResponse:
+        project = known_project(text(payload.get("projet")))
+        enabled = payload.get("actif") is True
+        return await plugin_action(
+            lambda: catalog.set_enabled(text(payload.get("id")), project, enabled)
+        )
+
+    @router.post("/api/app/plugins/desinstaller", dependencies=action)
+    async def plugin_uninstall(payload: Annotated[JsonObject, Body()]) -> JSONResponse:
+        project = known_project(text(payload.get("projet")))
+        return await plugin_action(
+            lambda: catalog.uninstall(text(payload.get("id")), project)
+        )
+
+    @router.post("/api/app/plugins/actualiser", dependencies=action)
+    async def plugin_refresh() -> JSONResponse:
+        def work() -> str:
+            found = catalog.refresh(update_marketplaces=True)
+            return f"Catalogue à jour : {len(arr(found.get('plugins')))} plugins."
+
+        return await plugin_action(work)
+
+    @router.get("/api/app/plugins/marketplaces", dependencies=local)
+    async def marketplace_list() -> JSONResponse:
+        listed = await asyncio.to_thread(catalog.marketplaces)
+        return _ok(marketplaces=listed)
+
+    @router.post("/api/app/plugins/marketplaces/ajouter", dependencies=action)
+    async def marketplace_add(payload: Annotated[JsonObject, Body()]) -> JSONResponse:
+        return await plugin_action(
+            lambda: catalog.add_marketplace(text(payload.get("source")))
+        )
+
+    @router.post("/api/app/plugins/marketplaces/retirer", dependencies=action)
+    async def marketplace_remove(
+        payload: Annotated[JsonObject, Body()],
+    ) -> JSONResponse:
+        return await plugin_action(
+            lambda: catalog.remove_marketplace(text(payload.get("nom")))
         )
 
     # ---------------------------------------------------- connexion en direct

@@ -20,6 +20,7 @@ from free_claude_code.core.json_types import JsonObject
 
 from .app.api import build_router
 from .app.events import EventBus
+from .app.plugins import PluginManager
 from .app.sessions import SessionManager
 from .assistant.catalog import fetch_catalog, weekly_check
 from .assistant.service import AssistantError, AssistantService
@@ -47,6 +48,7 @@ def create_app(
     *,
     manager: SessionManager | None = None,
     bus: EventBus | None = None,
+    plugins: PluginManager | None = None,
 ) -> FastAPI:
     async def catalog_loop() -> None:
         while True:
@@ -81,7 +83,9 @@ def create_app(
         return JSONResponse({"ok": False, "message": message}, status_code=status)
 
     if manager is not None and bus is not None:
-        app.include_router(build_router(manager, bus, service, supervisor, store))
+        app.include_router(
+            build_router(manager, bus, service, supervisor, store, plugins)
+        )
 
     @app.get("/", dependencies=[Depends(require_local)])
     async def root() -> RedirectResponse:

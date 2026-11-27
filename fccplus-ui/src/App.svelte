@@ -5,6 +5,7 @@
   import Conversation from "./lib/Conversation.svelte";
   import Agents from "./lib/Agents.svelte";
   import Reglages from "./lib/Reglages.svelte";
+  import Plugins from "./lib/Plugins.svelte";
   import Fenetres from "./lib/Fenetres.svelte";
 
   let systemeSombre = $state(window.matchMedia("(prefers-color-scheme: dark)").matches);
@@ -40,6 +41,8 @@
     <Barre />
     {#if app.vue === "reglages"}
       <Reglages />
+    {:else if app.vue === "plugins"}
+      <Plugins />
     {:else}
       <Conversation />
       {#if app.panneau}<Agents />{/if}

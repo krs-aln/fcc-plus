@@ -3,7 +3,7 @@ import { agir, ecouter, lire, lireFichier } from "./api.js";
 
 export const app = $state({
   connecte: false,
-  vue: "taches", // « taches » ou « reglages »
+  vue: "taches", // « taches », « plugins » ou « reglages »
   panneau: true,
   theme: localStorage.getItem("fccplus-theme") || "systeme",
   projets: [],
@@ -65,7 +65,7 @@ export async function chargerCopies() {
   app.copies = Array.isArray(liste) ? liste : [];
 }
 
-function confirmer(titre, texte, bouton, danger, action) {
+export function confirmer(titre, texte, bouton, danger, action) {
   app.confirmation = { titre, texte, bouton, danger, action };
 }
 
