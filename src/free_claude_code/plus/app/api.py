@@ -21,6 +21,7 @@ from free_claude_code.config import paths
 from free_claude_code.config.loader import get_settings
 from free_claude_code.core.json_types import JsonObject, JsonValue
 
+from .. import video
 from ..assistant.service import AssistantError, AssistantService
 from ..config import load_plus_config
 from ..guards import require_action, require_local, websocket_allowed
@@ -429,6 +430,28 @@ def build_router(
         return _ok(
             message=f"{len(written)} agents copiés dans .claude/agents/ du projet."
         )
+
+    # ------------------------------------------------------------- vidéo
+
+    @router.get("/api/app/video", dependencies=local)
+    async def video_view() -> JSONResponse:
+        return JSONResponse(await asyncio.to_thread(video.view, load_state(), store))
+
+    @router.post("/api/app/video", dependencies=action)
+    async def video_update(payload: Annotated[JsonObject, Body()]) -> JSONResponse:
+        state = load_state()
+        try:
+            video.update(state, payload, store)
+        except video.VideoError as error:
+            return _error(str(error))
+        save_state(state)
+        await asyncio.to_thread(video.prepare, state, store)
+        return JSONResponse(await asyncio.to_thread(video.view, state, store))
+
+    @router.post("/api/app/video/verifier", dependencies=action)
+    async def video_verify() -> JSONResponse:
+        ok, message = await asyncio.to_thread(video.verify)
+        return JSONResponse({"ok": ok, "message": message})
 
     # ------------------------------------------------------------- plugins
 

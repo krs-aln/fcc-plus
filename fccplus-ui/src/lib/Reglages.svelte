@@ -1,7 +1,7 @@
 <script>
   import { onMount } from "svelte";
   import { agir, lire } from "./api.js";
-  import { app, changerTheme, rafraichirEtat } from "./etat.svelte.js";
+  import { app, changerTheme, confirmer, rafraichirEtat } from "./etat.svelte.js";
 
   let section = $state("cles");
   let donnees = $state(null);
@@ -13,7 +13,7 @@
 
   const sections = [
     ["cles", "Fournisseurs et clés"], ["modeles", "Modèles par rôle"], ["agents", "Agents"],
-    ["secrets", "Filtre anti-secrets"], ["apparence", "Apparence"],
+    ["video", "Vidéo"], ["secrets", "Filtre anti-secrets"], ["apparence", "Apparence"],
   ];
 
   let equipe = $state(null);
@@ -32,12 +32,54 @@
     if (r.ok) app.info = r.message; else erreur = r.message;
   }
 
+  let video = $state(null);
+  let videoTest = $state(null); // { ok, message }
+  let cookiesSaisie = $state("");
+  let cookiesOuvert = $state(false);
+
+  async function chargerVideo() {
+    const r = await lire("/api/app/video");
+    if (r.ok !== false) video = r;
+  }
+  async function reglerVideo(corps) {
+    erreur = "";
+    const r = await agir("/api/app/video", corps);
+    if (r.ok === false) erreur = r.message;
+    else video = r;
+  }
+  function choisirMoteur(moteur) {
+    if (moteur !== "gemini") return reglerVideo({ moteur });
+    confirmer(
+      "Laisser Gemini regarder les vidéos ?",
+      "Chaque vidéo analysée sera envoyée à Google (YouTube : le lien ; autre vidéo : le fichier, supprimé après la réponse). Gemini la regarde en entier, image et son. N'analyse pas de vidéo privée avec ce moteur.",
+      "Activer Gemini",
+      false,
+      () => reglerVideo({ moteur }),
+    );
+  }
+  function activerCookies() {
+    const chemin = cookiesSaisie.trim();
+    if (!chemin) return;
+    confirmer(
+      "Utiliser ce fichier de cookies ?",
+      "Il permet de lire des vidéos Instagram ou Facebook réservées aux comptes connectés. N'utilise que les cookies d'un compte secondaire, jamais ceux de ton compte principal : le fichier donne accès au compte.",
+      "Activer",
+      true,
+      async () => { await reglerVideo({ cookies: chemin }); if (!erreur) { cookiesOuvert = false; cookiesSaisie = ""; } },
+    );
+  }
+  async function testerVideo() {
+    videoTest = { ok: false, message: "Lecture d'une courte vidéo de test…" };
+    videoTest = await agir("/api/app/video/verifier", {});
+    await chargerVideo();
+  }
+
   async function charger() {
     const r = await lire("/api/app/reglages");
     if (r.ok === false) erreur = r.message || "Réglages indisponibles.";
     else donnees = r;
   }
-  onMount(() => { charger(); chargerEquipe(); });
+  onMount(() => { charger(); chargerEquipe(); chargerVideo(); });
 
   async function tester(f) {
     messages[f.id] = { ok: false, message: "Vérification en cours…" };
@@ -162,6 +204,74 @@
       <p class="info">2 à 3 évitent de dépasser le quota NVIDIA. Ce réglage limite aussi le nombre d'agents qui travaillent en même temps.</p>
       <button type="button" class="btn" onclick={copierEquipe} disabled={!app.projet}>Copier l'équipe dans ce projet</button>
       <p class="info petit">Pour utiliser les mêmes agents avec <code>fcc-claude</code> dans un terminal : les fichiers vont dans <code>.claude/agents/</code> du projet.</p>
+    {:else if section === "video"}
+      <h1>Vidéo</h1>
+      <p class="info">Donne un lien (YouTube, TikTok, Instagram, X…) ou un fichier vidéo dans une tâche : le plugin Watch en extrait des images et la parole. Les images sont lues par le modèle « vision ».</p>
+      {#if !video}
+        <p class="info">Chargement…</p>
+      {:else}
+        <ul class="liste">
+          {#each video.etat as l (l.nom)}
+            <li>
+              <span class="point" style="background:{l.ok ? 'var(--vert)' : 'var(--orange)'}"></span>
+              <span class="texte"><b>{l.nom}</b><small>{l.detail}</small></span>
+            </li>
+          {/each}
+          <li>
+            <span class="texte"><b>Test réel</b><small>Lit une vidéo publique de 19 secondes.</small>
+              {#if videoTest}<small class={videoTest.ok ? "ok" : "ko"}>{videoTest.message}</small>{/if}
+            </span>
+            <button type="button" class="btn" onclick={testerVideo}>Tester</button>
+          </li>
+        </ul>
+
+        <h2 class="titre">Niveau de détail</h2>
+        <div class="profils" role="radiogroup" aria-label="Niveau de détail">
+          {#each video.niveaux as n (n.id)}
+            <button type="button" role="radio" aria-checked={video.reglages.niveau === n.id} class:choisi={video.reglages.niveau === n.id} onclick={() => reglerVideo({ niveau: n.id })}>
+              <b>{n.label}</b><span>{n.description}</span>
+            </button>
+          {/each}
+        </div>
+
+        <h2 class="titre">Vidéos sans sous-titres</h2>
+        <div class="profils" role="radiogroup" aria-label="Transcription">
+          <button type="button" role="radio" aria-checked={video.reglages.transcription === "groq"} class:choisi={video.reglages.transcription === "groq"} onclick={() => reglerVideo({ transcription: "groq" })}>
+            <b>Transcrire avec Groq</b><span>{video.cles.groq ? "Le son est envoyé à Groq (gratuit), puis la parole revient en texte." : "Ajoute d'abord ta clé Groq dans « Fournisseurs et clés »."}</span>
+          </button>
+          <button type="button" role="radio" aria-checked={video.reglages.transcription === "aucune"} class:choisi={video.reglages.transcription === "aucune"} onclick={() => reglerVideo({ transcription: "aucune" })}>
+            <b>Ne rien envoyer</b><span>Sans sous-titres, seules les images sont analysées.</span>
+          </button>
+        </div>
+        <p class="info petit">La transcription sur ce Mac (WhisperX) est désactivée : elle demande 1,5 Go et serait très lente ici.</p>
+
+        <h2 class="titre">Moteur</h2>
+        <div class="profils" role="radiogroup" aria-label="Moteur">
+          <button type="button" role="radio" aria-checked={video.reglages.moteur === "local"} class:choisi={video.reglages.moteur === "local"} onclick={() => choisirMoteur("local")}>
+            <b>Images + texte (recommandé)</b><span>La vidéo est découpée sur ce Mac ; seules les images choisies partent au modèle vision.</span>
+          </button>
+          <button type="button" role="radio" aria-checked={video.reglages.moteur === "gemini"} class:choisi={video.reglages.moteur === "gemini"} onclick={() => choisirMoteur("gemini")}>
+            <b>Gemini (Google)</b><span>{video.cles.gemini ? "Gemini regarde la vidéo entière, image et son. La vidéo est envoyée à Google." : "Ajoute d'abord ta clé Gemini dans « Fournisseurs et clés »."}</span>
+          </button>
+        </div>
+
+        <h2 class="titre">Cookies (Instagram, Facebook)</h2>
+        {#if video.reglages.cookies}
+          <p class="info">Activés : <code>{video.reglages.cookies}</code></p>
+          <button type="button" class="btn" onclick={() => reglerVideo({ cookies: "" })}>Désactiver les cookies</button>
+        {:else if cookiesOuvert}
+          <p class="info">Exporte les cookies d'un <b>compte secondaire</b> au format « cookies.txt », puis indique le chemin complet du fichier.</p>
+          <form class="ligne-form" onsubmit={(e) => { e.preventDefault(); activerCookies(); }}>
+            <label class="sr" for="cookies-chemin">Chemin du fichier de cookies</label>
+            <input id="cookies-chemin" type="text" placeholder="/Users/…/cookies.txt" bind:value={cookiesSaisie} />
+            <button type="submit" class="btn bleu">Activer</button>
+            <button type="button" class="btn" onclick={() => (cookiesOuvert = false)}>Annuler</button>
+          </form>
+        {:else}
+          <p class="info">Désactivés. Certaines vidéos Instagram ou Facebook ne se lisent qu'avec un compte connecté. Les cookies de ton navigateur ne sont jamais utilisés.</p>
+          <button type="button" class="btn" onclick={() => (cookiesOuvert = true)}>Utiliser un fichier de cookies…</button>
+        {/if}
+      {/if}
     {:else if section === "secrets"}
       <h1>Filtre anti-secrets</h1>
       <p class="info">Avant chaque envoi, FCC+ cherche les clés, jetons et mots de passe dans la conversation.</p>
@@ -219,5 +329,8 @@
   .modele { font-size: 13px; color: var(--texte2); }
   .petit { font-size: 13px; margin-top: 8px; }
   .champ { display: flex; gap: 12px; align-items: center; font-size: 14px; margin-bottom: 16px; }
+  .titre { font-size: 16px; margin: 24px 0 10px; }
+  .ligne-form { display: flex; gap: 8px; flex-wrap: wrap; }
+  .ligne-form input { flex-grow: 1; min-width: 260px; height: 36px; border: 1px solid var(--bord2); border-radius: 8px; padding: 0 10px; background: var(--fond); }
   .champ select { height: 36px; border-radius: 8px; border: 1px solid var(--bord2); background: var(--fond); padding: 0 8px; }
 </style>

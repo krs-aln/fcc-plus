@@ -16,6 +16,7 @@ from loguru import logger
 
 from free_claude_code.config import paths
 
+from . import video
 from .app.events import EventBus
 from .app.sessions import SessionManager
 from .app.team import TeamSetup, team_setup
@@ -45,7 +46,7 @@ def claude_environment() -> dict[str, str]:
         "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{FCC_PORT}",
         "ANTHROPIC_AUTH_TOKEN": fcc_config.proxy_token() or "",
         "ANTHROPIC_API_KEY": "",
-        "PATH": tools.search_path(),
+        "PATH": video.session_path(tools.search_path()),
     }
 
 
@@ -71,6 +72,10 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv, namespace=Options())
 
     store = MacKeychain()
+    try:
+        video.prepare(load_state(), store)
+    except OSError as error:
+        logger.warning("FCC+ : analyse vidéo non préparée ({})", error)
     supervisor = Supervisor(store, load_state, log_dir=paths.config_dir_path() / "logs")
     service = AssistantService(store, supervisor)
     bus = EventBus()

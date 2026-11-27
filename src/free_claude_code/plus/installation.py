@@ -49,6 +49,11 @@ class InstallationState:
     projets: list[str] = field(default_factory=list)
     # Équipe d'agents FCC+ (phase 4a) dans les tâches lancées depuis l'application.
     equipe_active: bool = True
+    # Analyse de vidéos (phase 4c) : voir video.py.
+    video_moteur: str = "local"
+    video_niveau: str = "econome"
+    video_transcription: str = "groq"
+    video_cookies: str = ""
 
     @property
     def assistant_termine(self) -> bool:
@@ -98,6 +103,12 @@ def load_state() -> InstallationState:
         else 0.0,
         projets=[text(p) for p in arr(data.get("projets")) if text(p)],
         equipe_active=data.get("equipe_active") is not False,
+        video_moteur="gemini" if data.get("video_moteur") == "gemini" else "local",
+        video_niveau=text(data.get("video_niveau")) or "econome",
+        video_transcription="aucune"
+        if data.get("video_transcription") == "aucune"
+        else "groq",
+        video_cookies=text(data.get("video_cookies")),
         alertes_catalogue=[
             text(a) for a in arr(data.get("alertes_catalogue")) if text(a)
         ],
