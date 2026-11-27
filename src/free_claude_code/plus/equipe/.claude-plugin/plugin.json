@@ -1,0 +1,8 @@
+{
+  "name": "fccplus-equipe",
+  "version": "0.1.0",
+  "description": "Équipe d'agents FCC+ : chef de projet, architecte, codeur, testeur, relecteur, analyste visuel.",
+  "author": { "name": "FCC+" },
+  "license": "AGPL-3.0-only",
+  "keywords": ["agents", "équipe", "worktree", "fccplus"]
+}

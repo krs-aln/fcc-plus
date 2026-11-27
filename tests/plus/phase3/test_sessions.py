@@ -114,7 +114,7 @@ class FakeClient:
     async def query(self, prompt: AsyncIterable[dict[str, object]]) -> None:
         self.prompt = [message async for message in prompt]
 
-    async def receive_response(self) -> AsyncIterator[object]:
+    async def receive_messages(self) -> AsyncIterator[object]:
         if FakeClient.ask_permission:
             handler = self.options.can_use_tool
             assert handler is not None

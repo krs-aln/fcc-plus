@@ -1,6 +1,6 @@
 <script>
   import { tick } from "svelte";
-  import { app, envoyer, arreter, repondre, ajouterPieces, changerMaxAgents } from "./etat.svelte.js";
+  import { app, envoyer, arreter, repondre, ajouterPieces, changerMaxAgents, projetCourant, activerGit } from "./etat.svelte.js";
   import { versHtml } from "./markdown.js";
   import Message from "./Message.svelte";
 
@@ -51,6 +51,12 @@
         <div class="accueil">
           <h2>Que veux-tu faire dans <span>{app.projets.find((p) => p.chemin === app.projet)?.nom || "ce projet"}</span> ?</h2>
           <p>Décris ta tâche en français. Tu peux glisser des images ou des fichiers ici.</p>
+        </div>
+      {/if}
+      {#if projetCourant() && projetCourant().existe && !projetCourant().git}
+        <div class="sans-git" role="note">
+          <p>Ce projet n'utilise pas Git : l'équipe d'agents ne peut pas travailler dans des copies séparées, Claude Code travaillera seul, directement dans tes fichiers.</p>
+          <button type="button" class="btn" onclick={activerGit}>Activer Git</button>
         </div>
       {/if}
       {#each app.messages as m, i (i)}<Message message={m} />{/each}
@@ -126,6 +132,8 @@
   .accueil { margin-top: 12vh; text-align: center; color: var(--texte2); }
   .accueil h2 { font-size: 24px; color: var(--texte); margin: 0 0 8px; } .accueil h2 span { color: var(--bleu); }
   .attente { color: var(--texte3); font-size: 14px; margin: 0; }
+  .sans-git { border: 1px solid var(--bord); border-radius: 10px; padding: 12px 16px; display: flex; gap: 12px; align-items: center; background: var(--lat); }
+  .sans-git p { margin: 0; font-size: 13.5px; color: var(--texte2); flex-grow: 1; }
   .permission { border: 1.5px solid var(--orange); border-radius: 12px; padding: 16px 18px; background: var(--alerte); display: flex; flex-direction: column; gap: 10px; }
   .perm-titre { display: flex; gap: 10px; align-items: center; } .perm-titre h2 { margin: 0; font-size: 15px; }
   .permission code { background: var(--code); border-radius: 6px; padding: 8px 12px; font-size: 13px; white-space: pre-wrap; }

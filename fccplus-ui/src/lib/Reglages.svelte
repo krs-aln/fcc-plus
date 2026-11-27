@@ -16,12 +16,28 @@
     ["secrets", "Filtre anti-secrets"], ["apparence", "Apparence"],
   ];
 
+  let equipe = $state(null);
+
+  async function chargerEquipe() {
+    const r = await lire("/api/app/equipe");
+    if (r.ok !== false) equipe = r;
+  }
+  async function basculerEquipe(active) {
+    const r = await agir("/api/app/equipe", { active });
+    if (!r.ok) erreur = r.message;
+    await chargerEquipe();
+  }
+  async function copierEquipe() {
+    const r = await agir("/api/app/equipe/copier", { projet: app.projet });
+    if (r.ok) app.info = r.message; else erreur = r.message;
+  }
+
   async function charger() {
     const r = await lire("/api/app/reglages");
     if (r.ok === false) erreur = r.message || "Réglages indisponibles.";
     else donnees = r;
   }
-  onMount(charger);
+  onMount(() => { charger(); chargerEquipe(); });
 
   async function tester(f) {
     messages[f.id] = { ok: false, message: "Vérification en cours…" };
@@ -123,13 +139,29 @@
       {/each}
     {:else if section === "agents"}
       <h1>Agents</h1>
-      <p class="info">Nombre de requêtes envoyées en même temps aux modèles gratuits. 2 à 3 évitent de dépasser le quota NVIDIA.</p>
+      <p class="info">Dans une tâche lancée depuis FCC+, le chef de projet comprend ta demande et la répartit entre l'équipe. Le codeur travaille dans une copie séparée de ton projet : tu valides la fusion en un clic (panneau de droite).</p>
+      {#if equipe}
+        <label class="interrupteur">
+          <input type="checkbox" checked={equipe.active} onchange={(e) => basculerEquipe(e.currentTarget.checked)} />
+          <span>Équipe d'agents FCC+ {equipe.active ? "activée" : "désactivée"}</span>
+        </label>
+        <ul class="liste equipe">
+          {#each equipe.agents as a (a.id)}
+            <li>
+              <span class="texte"><b>{a.nom}</b><small>{a.role}</small></span>
+              <span class="modele">{a.modele}{a.copie_separee === "oui" ? " · copie séparée" : ""}</span>
+            </li>
+          {/each}
+        </ul>
+      {/if}
       <label class="champ">Requêtes simultanées
         <select value={donnees.max_agents} onchange={(e) => action("/api/app/reglages/agents", { max: Number(e.currentTarget.value) })}>
           {#each [1, 2, 3, 4, 5, 6] as n (n)}<option value={n}>{n}</option>{/each}
         </select>
       </label>
-      <p class="info">L'équipe d'agents spécialisés (chef de projet, codeur, testeur…) arrive à la phase 4.</p>
+      <p class="info">2 à 3 évitent de dépasser le quota NVIDIA. Ce réglage limite aussi le nombre d'agents qui travaillent en même temps.</p>
+      <button type="button" class="btn" onclick={copierEquipe} disabled={!app.projet}>Copier l'équipe dans ce projet</button>
+      <p class="info petit">Pour utiliser les mêmes agents avec <code>fcc-claude</code> dans un terminal : les fichiers vont dans <code>.claude/agents/</code> du projet.</p>
     {:else if section === "secrets"}
       <h1>Filtre anti-secrets</h1>
       <p class="info">Avant chaque envoi, FCC+ cherche les clés, jetons et mots de passe dans la conversation.</p>
@@ -181,6 +213,11 @@
   .role li button { width: 30px; height: 30px; border-radius: 6px; border: 1px solid var(--bord); background: transparent; }
   .role form { display: flex; gap: 8px; }
   .role input { flex-grow: 1; height: 34px; border: 1px dashed var(--bord2); border-radius: 8px; padding: 0 10px; background: var(--fond); font-size: 13px; }
+  .interrupteur { display: flex; gap: 10px; align-items: center; font-size: 15px; font-weight: 600; margin-bottom: 14px; }
+  .interrupteur input { width: 20px; height: 20px; }
+  .equipe { margin-bottom: 18px; }
+  .modele { font-size: 13px; color: var(--texte2); }
+  .petit { font-size: 13px; margin-top: 8px; }
   .champ { display: flex; gap: 12px; align-items: center; font-size: 14px; margin-bottom: 16px; }
   .champ select { height: 36px; border-radius: 8px; border: 1px solid var(--bord2); background: var(--fond); padding: 0 8px; }
 </style>

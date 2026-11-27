@@ -18,8 +18,10 @@ from free_claude_code.config import paths
 
 from .app.events import EventBus
 from .app.sessions import SessionManager
+from .app.team import TeamSetup, team_setup
 from .assistant import fcc_config, tools
 from .assistant.service import AssistantService
+from .config import load_plus_config
 from .installation import load_state
 from .keychain import MacKeychain
 from .supervisor import Supervisor
@@ -27,6 +29,14 @@ from .web import create_app
 
 DEFAULT_PORT = 8090
 FCC_PORT = 8082
+
+
+def team_for_project(project: str) -> TeamSetup | None:
+    """L'équipe d'agents, si elle est activée dans les réglages et que le projet utilise Git."""
+    if not load_state().equipe_active:
+        return None
+    config = load_plus_config()
+    return team_setup(project, config.file_attente.max_simultanees if config else 3)
 
 
 def claude_environment() -> dict[str, str]:
@@ -64,7 +74,7 @@ def main(argv: list[str] | None = None) -> None:
     supervisor = Supervisor(store, load_state, log_dir=paths.config_dir_path() / "logs")
     service = AssistantService(store, supervisor)
     bus = EventBus()
-    manager = SessionManager(bus, claude_environment)
+    manager = SessionManager(bus, claude_environment, team_provider=team_for_project)
     app = create_app(service, supervisor, store, manager=manager, bus=bus)
     state = load_state()
     page = "assistant" if args.assistant or not state.assistant_termine else "app"

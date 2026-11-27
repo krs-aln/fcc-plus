@@ -23,6 +23,10 @@ VISION_ROLE = "vision"
 _TIERS = ("fable", "opus", "sonnet", "haiku")
 _MODEL_SETTINGS = ("model", "model_fable", "model_opus", "model_sonnet", "model_haiku")
 
+# Agents de l'équipe FCC+ (plus/equipe/agents/*.md).
+_TEAM_MARKER = "tu fais partie de l'équipe fcc+"
+_TEAM_LEAD_MARKER = "tu en es le chef de projet"
+
 # Débuts des consignes système envoyées par Claude Code.
 _SUBAGENT_MARKERS = ("you are an agent for claude code",)
 _MAIN_MARKERS = (
@@ -72,6 +76,9 @@ def system_text(body: JsonObject) -> str:
 def agent_kind(body: JsonObject) -> AgentKind:
     """Devine qui envoie la requête : agent principal, sous-agent ou appel utilitaire."""
     text = system_text(body).lower()
+    if _TEAM_MARKER in text:
+        # Équipe FCC+ : le chef de projet est l'agent principal de la tâche.
+        return "principal" if _TEAM_LEAD_MARKER in text else "sous-agent"
     if any(marker in text for marker in _SUBAGENT_MARKERS):
         return "sous-agent"
     if any(marker in text for marker in _MAIN_MARKERS) and body.get("tools"):

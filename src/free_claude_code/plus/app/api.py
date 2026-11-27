@@ -28,6 +28,7 @@ from ..keychain import SecretStore
 from ..routing_log import recent
 from ..supervisor import Supervisor
 from . import settings as app_settings
+from . import team, worktrees
 from .events import EventBus
 from .sessions import Attachment, Decision, SessionManager
 
@@ -52,7 +53,12 @@ def _error(message: str, status: int = 400) -> JSONResponse:
 def projects(state_projects: list[str], default: str) -> list[JsonObject]:
     paths = [p for p in dict.fromkeys([default, *state_projects]) if p]
     return [
-        {"chemin": p, "nom": Path(p).name or p, "existe": Path(p).is_dir()}
+        {
+            "chemin": p,
+            "nom": Path(p).name or p,
+            "existe": Path(p).is_dir(),
+            "git": Path(p).is_dir() and team.is_git_repo(p),
+        }
         for p in paths
     ]
 
@@ -337,6 +343,85 @@ def build_router(
         except AssistantError as error:
             return _error(str(error))
         return JSONResponse(result.to_json())
+
+    # ------------------------------------------- équipe et copies des agents
+
+    @router.get("/api/app/copies", dependencies=local)
+    async def copies(projet: Annotated[str, Query()]) -> JSONResponse:
+        if not Path(projet).is_dir() or not team.is_git_repo(projet):
+            return JSONResponse([])
+        return JSONResponse(await asyncio.to_thread(worktrees.list_copies, projet))
+
+    @router.get("/api/app/copies/diff", dependencies=local)
+    async def copy_diff(
+        projet: Annotated[str, Query()], chemin: Annotated[str, Query()]
+    ) -> JSONResponse:
+        try:
+            text_diff = await asyncio.to_thread(worktrees.diff, projet, chemin)
+        except worktrees.WorktreeError as error:
+            return _error(str(error), 404)
+        return _ok(diff=text_diff)
+
+    @router.post("/api/app/copies/fusionner", dependencies=action)
+    async def copy_merge(payload: Annotated[JsonObject, Body()]) -> JSONResponse:
+        try:
+            message = await asyncio.to_thread(
+                worktrees.merge,
+                text(payload.get("projet")),
+                text(payload.get("chemin")),
+            )
+        except worktrees.WorktreeError as error:
+            return _error(str(error), 409)
+        return _ok(message=message)
+
+    @router.post("/api/app/copies/abandonner", dependencies=action)
+    async def copy_abandon(payload: Annotated[JsonObject, Body()]) -> JSONResponse:
+        try:
+            message = await asyncio.to_thread(
+                worktrees.abandon,
+                text(payload.get("projet")),
+                text(payload.get("chemin")),
+            )
+        except worktrees.WorktreeError as error:
+            return _error(str(error), 409)
+        return _ok(message=message)
+
+    @router.post("/api/app/projets/git", dependencies=action)
+    async def enable_git(payload: Annotated[JsonObject, Body()]) -> JSONResponse:
+        project = text(payload.get("projet"))
+        if not Path(project).is_dir():
+            return _error("Ce dossier n'existe pas.")
+        try:
+            message = await asyncio.to_thread(team.init_git, project)
+        except RuntimeError as error:
+            return _error(f"Git n'a pas pu être activé : {error}")
+        return _ok(message=message)
+
+    @router.get("/api/app/equipe", dependencies=local)
+    async def team_view() -> JSONResponse:
+        return JSONResponse(
+            {
+                "active": load_state().equipe_active,
+                "agents": team.team_members(load_plus_config()),
+            }
+        )
+
+    @router.post("/api/app/equipe", dependencies=action)
+    async def team_toggle(payload: Annotated[JsonObject, Body()]) -> JSONResponse:
+        state = load_state()
+        state.equipe_active = payload.get("active") is True
+        save_state(state)
+        return _ok(active=state.equipe_active)
+
+    @router.post("/api/app/equipe/copier", dependencies=action)
+    async def team_copy(payload: Annotated[JsonObject, Body()]) -> JSONResponse:
+        project = text(payload.get("projet"))
+        if not Path(project).is_dir():
+            return _error("Ce dossier n'existe pas.")
+        written = await asyncio.to_thread(team.copy_to_project, project)
+        return _ok(
+            message=f"{len(written)} agents copiés dans .claude/agents/ du projet."
+        )
 
     # ---------------------------------------------------- connexion en direct
 

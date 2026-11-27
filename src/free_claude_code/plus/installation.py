@@ -47,6 +47,8 @@ class InstallationState:
     alertes_catalogue: list[str] = field(default_factory=list)
     # Dossiers de projet ajoutés dans l'interface (en plus de dossier_projet).
     projets: list[str] = field(default_factory=list)
+    # Équipe d'agents FCC+ (phase 4a) dans les tâches lancées depuis l'application.
+    equipe_active: bool = True
 
     @property
     def assistant_termine(self) -> bool:
@@ -95,6 +97,7 @@ def load_state() -> InstallationState:
         if isinstance(controle, int | float)
         else 0.0,
         projets=[text(p) for p in arr(data.get("projets")) if text(p)],
+        equipe_active=data.get("equipe_active") is not False,
         alertes_catalogue=[
             text(a) for a in arr(data.get("alertes_catalogue")) if text(a)
         ],

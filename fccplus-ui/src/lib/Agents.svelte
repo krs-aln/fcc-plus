@@ -1,5 +1,5 @@
 <script>
-  import { app, arreter, arreterAgent } from "./etat.svelte.js";
+  import { app, arreter, arreterAgent, voirCopie, fusionnerCopie, abandonnerCopie } from "./etat.svelte.js";
 
   const principal = $derived(app.parAgent["principal"]);
   const sousAgent = $derived(app.parAgent["sous-agent"]);
@@ -45,6 +45,26 @@
     <p class="vide">Aucun agent ne travaille. Lance une tâche pour les voir ici.</p>
   {/if}
 
+  {#if app.copies.length}
+    <h2 class="copies-titre">Copies à valider</h2>
+    <p class="aide">Travail des agents, prêt à être ajouté à ton projet.</p>
+    {#each app.copies as c (c.chemin)}
+      <div class="agent copie">
+        <div class="haut">
+          <span class="point" style="background:{c.en_cours ? 'var(--bleu)' : 'var(--orange)'}"></span>
+          <span class="nom" title={c.branche}>{c.nom}</span>
+        </div>
+        <div class="tache">{c.fichiers.slice(0, 3).join(", ")}{c.fichiers.length > 3 ? ` et ${c.fichiers.length - 3} autre(s)` : ""}</div>
+        <div class="meta"><span class="plus">+{c.plus}</span> <span class="moins">−{c.moins}</span>{c.en_cours ? " · agent encore au travail" : ""}</div>
+        <div class="boutons">
+          <button type="button" class="btn petit" onclick={() => voirCopie(c)}>Voir</button>
+          <button type="button" class="btn petit bleu" disabled={c.en_cours} onclick={() => fusionnerCopie(c)}>Fusionner</button>
+          <button type="button" class="btn petit" disabled={c.en_cours} onclick={() => abandonnerCopie(c)}>Abandonner</button>
+        </div>
+      </div>
+    {/each}
+  {/if}
+
   <div class="quota">
     <div class="ligne"><span>Quota NVIDIA</span><span>{app.quota.requetes} / {app.quota.max} req. par minute</span></div>
     <div class="jauge" role="meter" aria-label="Quota NVIDIA utilisé" aria-valuemin="0" aria-valuemax={app.quota.max} aria-valuenow={app.quota.requetes}>
@@ -65,6 +85,11 @@
   .tache { font-size: 13px; color: var(--texte2); }
   .meta { font-size: 12px; color: var(--texte3); }
   .vide { font-size: 13px; color: var(--texte3); margin: 0; }
+  .copies-titre { margin-top: 8px; }
+  .aide { margin: -6px 0 0; font-size: 12px; color: var(--texte3); }
+  .boutons { display: flex; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
+  .petit { height: 30px; padding: 0 10px; font-size: 12.5px; }
+  .plus { color: var(--vert); font-weight: 600; } .moins { color: var(--rouge); font-weight: 600; }
   .quota { margin-top: auto; border-top: 1px solid var(--bord); padding-top: 14px; display: flex; flex-direction: column; gap: 8px; }
   .ligne { display: flex; justify-content: space-between; font-size: 13px; } .ligne span:first-child { font-weight: 600; } .ligne span:last-child { color: var(--texte2); }
   .jauge { height: 6px; border-radius: 3px; background: var(--bord); overflow: hidden; } .jauge div { height: 6px; border-radius: 3px; }

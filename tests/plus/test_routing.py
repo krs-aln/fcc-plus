@@ -200,3 +200,10 @@ def test_vision_route_does_not_add_text_only_global_fallbacks() -> None:
     assert [entry.model for entry in routed.model_fallbacks or ()] == [
         "nvidia_nim/vision-b"
     ]
+
+
+def test_team_agents_are_classified() -> None:
+    lead = _body(system="Tu fais partie de l'équipe FCC+ : tu en es le chef de projet.")
+    coder = _body(system="Tu fais partie de l'équipe FCC+ : tu en es le codeur.")
+    assert agent_kind(lead) == "principal"
+    assert agent_kind(coder) == "sous-agent"

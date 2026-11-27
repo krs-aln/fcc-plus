@@ -27,6 +27,11 @@ export const app = $state({
   pieces: [],
   erreur: null, // { message, action?: "reglages" }
   envoiEnCours: false,
+  // Équipe d'agents et copies séparées (phase 4a)
+  copies: [],
+  info: null, // message de réussite passager
+  confirmation: null, // { titre, texte, bouton, danger, action }
+  diff: null, // { titre, texte }
 });
 
 let attenteCle = false;
@@ -36,6 +41,7 @@ export async function demarrer() {
   ecouter(surEvenement, (ok) => (app.connecte = ok));
   await rafraichirEtat();
   await chargerHistorique();
+  await chargerCopies();
   await rafraichirRoutage();
 }
 
@@ -47,6 +53,65 @@ export async function rafraichirEtat() {
   app.modeles = etat.modeles || [];
   app.maxAgents = etat.max_agents || 3;
   app.quota = etat.quota || app.quota;
+}
+
+export function projetCourant() {
+  return app.projets.find((p) => p.chemin === app.projet);
+}
+
+export async function chargerCopies() {
+  if (!app.projet) { app.copies = []; return; }
+  const liste = await lire(`/api/app/copies?projet=${encodeURIComponent(app.projet)}`);
+  app.copies = Array.isArray(liste) ? liste : [];
+}
+
+function confirmer(titre, texte, bouton, danger, action) {
+  app.confirmation = { titre, texte, bouton, danger, action };
+}
+
+export async function voirCopie(copie) {
+  const r = await lire(`/api/app/copies/diff?projet=${encodeURIComponent(app.projet)}&chemin=${encodeURIComponent(copie.chemin)}`);
+  if (r.ok === false) { app.erreur = { message: r.message }; return; }
+  app.diff = { titre: `Modifications de ${copie.nom}`, texte: r.diff || "(aucune modification)" };
+}
+
+export function fusionnerCopie(copie) {
+  confirmer(
+    "Fusionner ce travail dans le projet ?",
+    `Les modifications de la copie « ${copie.nom} » (${copie.fichiers.length} fichier(s), +${copie.plus} −${copie.moins}) seront ajoutées à ton projet, puis la copie sera supprimée.`,
+    "Fusionner", false,
+    async () => {
+      const r = await agir("/api/app/copies/fusionner", { projet: app.projet, chemin: copie.chemin });
+      if (r.ok) app.info = r.message; else app.erreur = { message: r.message };
+      await chargerCopies();
+    },
+  );
+}
+
+export function abandonnerCopie(copie) {
+  confirmer(
+    "Abandonner ce travail ?",
+    `La copie « ${copie.nom} » et ses modifications seront supprimées définitivement. Ton projet ne change pas.`,
+    "Abandonner", true,
+    async () => {
+      const r = await agir("/api/app/copies/abandonner", { projet: app.projet, chemin: copie.chemin });
+      if (r.ok) app.info = r.message; else app.erreur = { message: r.message };
+      await chargerCopies();
+    },
+  );
+}
+
+export function activerGit() {
+  confirmer(
+    "Activer Git dans ce projet ?",
+    "Git garde l'historique de ton projet sur ce Mac (rien n'est envoyé sur Internet). Il permet à l'équipe d'agents de travailler dans des copies séparées que tu valides avant fusion. Un fichier .gitignore est ajouté pour ne jamais enregistrer tes fichiers secrets (.env, clés).",
+    "Activer Git", false,
+    async () => {
+      const r = await agir("/api/app/projets/git", { projet: app.projet });
+      if (r.ok) app.info = r.message; else app.erreur = { message: r.message };
+      await rafraichirEtat();
+    },
+  );
 }
 
 export async function chargerHistorique() {
@@ -95,6 +160,7 @@ export async function choisirProjet(chemin) {
   app.projet = chemin;
   nouvelleTache();
   await chargerHistorique();
+  await chargerCopies();
 }
 
 export async function ajouterProjet(chemin) {
@@ -177,7 +243,7 @@ function surEvenement(e) {
     app.titre = e.titre || app.titre;
     app.enCours = e.statut === "en_cours";
     suivreRoutage(app.enCours);
-    if (!app.enCours) { app.brouillon = ""; app.permissions = []; chargerHistorique(); }
+    if (!app.enCours) { app.brouillon = ""; app.permissions = []; chargerHistorique(); chargerCopies(); }
     return;
   }
   if (!estPourMoi(e)) return;

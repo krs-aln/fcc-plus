@@ -47,9 +47,13 @@ from loguru import logger
 
 from free_claude_code.core.json_types import JsonObject, JsonValue, load_json_value
 
-from ..json_access import obj, text
+from ..json_access import arr, obj, text
 from .describe import convert_blocks, is_tool_result_only, tool_summary
 from .events import EventBus
+from .team import TeamSetup, agent_label
+
+# Durée maximale d'une tâche (agents en arrière-plan compris).
+MAX_TASK_SECONDS = 45 * 60
 
 type Decision = Literal["once", "always", "deny"]
 type SessionStatus = Literal["en_cours", "termine", "erreur", "interrompu"]
@@ -72,7 +76,7 @@ class SessionClient(Protocol):
 
     async def connect(self) -> None: ...
     async def query(self, prompt: AsyncIterable[dict[str, object]]) -> None: ...
-    def receive_response(self) -> AsyncIterator[object]: ...
+    def receive_messages(self) -> AsyncIterator[object]: ...
     async def interrupt(self) -> None: ...
     async def stop_task(self, task_id: str) -> None: ...
     async def disconnect(self) -> None: ...
@@ -106,6 +110,13 @@ class LiveSession:
     task: asyncio.Task[None] | None = None
     permissions: dict[str, PendingPermission] = field(default_factory=dict)
     agents: dict[str, JsonObject] = field(default_factory=dict)
+    agent_types: dict[str, str] = field(default_factory=dict)
+    team: bool = False
+
+    def running_agents(self) -> int:
+        return sum(
+            1 for agent in self.agents.values() if agent.get("statut") == "En cours"
+        )
 
     def to_json(self) -> JsonObject:
         return {
@@ -116,6 +127,7 @@ class LiveSession:
             "statut": self.status,
             "permissions": [p.payload for p in self.permissions.values()],
             "agents": list(self.agents.values()),
+            "equipe": self.team,
         }
 
 
@@ -158,9 +170,11 @@ class SessionManager:
         *,
         cli_path: str | None = None,
         client_factory: Callable[[ClaudeAgentOptions], SessionClient] = ClaudeSDKClient,
+        team_provider: Callable[[str], TeamSetup | None] | None = None,
     ) -> None:
         self._bus = bus
         self._env = env_provider
+        self._team = team_provider
         self._cli_path = cli_path
         self._client_factory = client_factory
         self.live: dict[str, LiveSession] = {}
@@ -211,9 +225,12 @@ class SessionManager:
         return key
 
     def _options(self, live: LiveSession, model: str | None) -> ClaudeAgentOptions:
-        return ClaudeAgentOptions(
+        team = self._team(live.project) if self._team else None
+        live.team = team is not None
+        env = self._env()
+        options = ClaudeAgentOptions(
             cwd=live.project,
-            env=self._env(),
+            env=env,
             resume=live.session_id or None,
             include_partial_messages=True,
             can_use_tool=self._permission_handler(live),
@@ -222,6 +239,14 @@ class SessionManager:
             model=model or None,
             cli_path=self._cli_path,
         )
+        if team is not None:
+            options.plugins = [
+                {"type": "local", "path": p["path"]} for p in team.plugins
+            ]
+            options.extra_args = dict(team.extra_args)
+            options.settings = team.settings
+            options.env = {**env, **team.env}
+        return options
 
     async def _prompt_stream(
         self, prompt: str, attachments: list[Attachment]
@@ -264,10 +289,23 @@ class SessionManager:
         try:
             await client.connect()
             await client.query(self._prompt_stream(prompt, attachments))
-            async for message in client.receive_response():
-                self._handle(live, message)
+            # On écoute jusqu'à la fin de la réponse ET de tous les agents lancés
+            # en arrière-plan (le chef de projet reprend quand ils finissent).
+            async with asyncio.timeout(MAX_TASK_SECONDS):
+                async for message in client.receive_messages():
+                    if self._handle(live, message):
+                        break
             if live.status == "en_cours":
                 live.status = "termine"
+        except TimeoutError:
+            live.status = "erreur"
+            self._publish(
+                live,
+                {
+                    "type": "erreur",
+                    "message": "La tâche a dépassé 45 minutes : elle a été arrêtée.",
+                },
+            )
         except asyncio.CancelledError:
             live.status = "interrompu"
             raise
@@ -290,7 +328,8 @@ class SessionManager:
 
     # ---------------------------------------------------------- messages
 
-    def _handle(self, live: LiveSession, message: object) -> None:
+    def _handle(self, live: LiveSession, message: object) -> bool:
+        """Traite un message ; vrai quand la tâche est entièrement finie."""
         match message:
             case SystemMessage(subtype="init", data=data):
                 session_id = text(obj(as_json(data)).get("session_id"))
@@ -304,7 +343,17 @@ class SessionManager:
                         live, {"type": "texte", "delta": text(delta.get("text"))}
                     )
             case AssistantMessage(content=content, parent_tool_use_id=parent):
-                blocks = convert_blocks(_raw_blocks(content))
+                raw = _raw_blocks(content)
+                for block in arr(raw):
+                    data = obj(block)
+                    if data.get("type") == "tool_use" and data.get("name") in (
+                        "Agent",
+                        "Task",
+                    ):
+                        live.agent_types[text(data.get("id"))] = text(
+                            obj(data.get("input")).get("subagent_type")
+                        )
+                blocks = convert_blocks(raw)
                 if blocks:
                     self._publish(
                         live,
@@ -328,11 +377,15 @@ class SessionManager:
                         },
                     )
             case TaskStartedMessage(
-                task_id=task_id, description=description, task_type=task_type
+                task_id=task_id,
+                description=description,
+                task_type=task_type,
+                tool_use_id=tool_use_id,
             ):
+                kind = live.agent_types.get(tool_use_id or "") or task_type or ""
                 live.agents[task_id] = {
                     "id": task_id,
-                    "nom": AGENT_NAMES.get(task_type or "", task_type or "Sous-agent"),
+                    "nom": AGENT_NAMES.get(kind) or agent_label(kind),
                     "tache": description,
                     "statut": "En cours",
                     "outil": "",
@@ -360,14 +413,20 @@ class SessionManager:
                         live,
                         {"type": "fin", "ok": True, "arretee": True, "message": ""},
                     )
-                    return
+                    return True
+                if live.running_agents():
+                    # Des agents travaillent encore en arrière-plan : le chef de
+                    # projet reprendra quand ils auront fini.
+                    return False
                 live.status = "erreur" if is_error else "termine"
                 self._publish(
                     live,
                     {"type": "fin", "ok": not is_error, "message": result or ""},
                 )
+                return True
             case _:
                 pass
+        return False
 
     def _publish_agents(self, live: LiveSession) -> None:
         self._publish(live, {"type": "agents", "agents": list(live.agents.values())})
